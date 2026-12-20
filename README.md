@@ -4,6 +4,7 @@ A responsive iPad and iPhone web app prototype. **Sample data only.** Please do 
 
 - No accounts, no network calls, no analytics. Data stays in your own browser (IndexedDB) on your own device.
 - Open the site address, then in Safari choose Share, then Add to Home Screen.
+- Site: https://tysimms12.github.io/her-foundation-prototype/
 
 ## Develop
 
