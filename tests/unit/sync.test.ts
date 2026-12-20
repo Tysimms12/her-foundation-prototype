@@ -1,0 +1,275 @@
+import { Replica, mergeDoc, type SyncDoc } from '../../src/sync/replica';
+import { MockServer, syncOnce, type Network } from '../../src/sync/server';
+import { recordChange, stateFromReplica, docsFromState } from '../../src/sync/docs';
+import { Clock, compareHLC } from '../../src/sync/hlc';
+import { seedState } from '../../src/domain/fixtures';
+import { openDay } from '../../src/domain/rollover';
+import { addTask, completeTask, newTask, setTopThree } from '../../src/domain/tasks';
+import { addDays } from '../../src/domain/time';
+import type { AppState } from '../../src/domain/types';
+
+const TZ = 'America/New_York';
+const D = '2027-01-11';
+
+function fixture() {
+  const server = new MockServer();
+  const token = server.signIn('owner-1');
+  let t = 1_000_000;
+  const ipad = new Replica('ipad', () => (t += 10));
+  const iphone = new Replica('iphone', () => (t += 10));
+  const net: Record<string, Network> = { ipad: { online: true }, iphone: { online: true } };
+  const sync = (r: Replica, name: 'ipad' | 'iphone') => syncOnce(r, server, token, net[name]);
+  return { server, token, ipad, iphone, net, sync };
+}
+
+const val = (r: Replica, c: string, id: string, f: string) => r.get(c, id)?.fields[f]?.v;
+
+describe('hybrid logical clock', () => {
+  it('is monotonic even if the wall clock stalls or goes backwards', () => {
+    let wall = 100;
+    const c = new Clock('a', () => wall);
+    const s1 = c.now();
+    const s2 = c.now();
+    wall = 50;
+    const s3 = c.now();
+    expect(compareHLC(s1, s2)).toBeLessThan(0);
+    expect(compareHLC(s2, s3)).toBeLessThan(0);
+  });
+  it('orders after a stamp seen from another device', () => {
+    const a = new Clock('a', () => 100);
+    const b = new Clock('b', () => 10); // a slow clock
+    b.observe(a.now());
+    expect(compareHLC(a.now(), b.now())).toBeLessThan(0);
+  });
+});
+
+describe('two devices, mock sync', () => {
+  it('an edit on the iPad appears on the iPhone', () => {
+    const { ipad, iphone, sync } = fixture();
+    ipad.put('tasks', 't1', { title: 'Call clinic', status: 'open' });
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    expect(val(iphone, 't1'.length ? 'tasks' : '', 't1', 'title')).toBe('Call clinic');
+    expect(iphone.pendingCount()).toBe(0);
+  });
+
+  it('offline edits queue locally, survive, and flush on reconnect', () => {
+    const { ipad, iphone, net, sync } = fixture();
+    net.ipad.online = false;
+    ipad.put('tasks', 't1', { title: 'Written offline' });
+    expect(() => sync(ipad, 'ipad')).toThrow('offline');
+    expect(ipad.pendingCount()).toBe(1);
+    expect(val(ipad, 'tasks', 't1', 'title')).toBe('Written offline'); // still readable and editable locally
+    ipad.put('tasks', 't1', { title: 'Edited again offline' });
+    net.ipad.online = true;
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    expect(val(iphone, 'tasks', 't1', 'title')).toBe('Edited again offline');
+    expect(ipad.pendingCount()).toBe(0);
+  });
+
+  it('simultaneous edits to different fields both survive', () => {
+    const { ipad, iphone, sync } = fixture();
+    ipad.put('tasks', 't1', { title: 'Base', essential: false });
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    ipad.put('tasks', 't1', { title: 'Renamed on iPad' });
+    iphone.put('tasks', 't1', { essential: true });
+    const c1 = sync(ipad, 'ipad');
+    const c2 = sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    expect(c1.conflicts).toHaveLength(0);
+    expect(c2.conflicts).toHaveLength(0); // different fields: no conflict
+    for (const r of [ipad, iphone]) {
+      expect(val(r, 'tasks', 't1', 'title')).toBe('Renamed on iPad');
+      expect(val(r, 'tasks', 't1', 'essential')).toBe(true);
+    }
+  });
+
+  it('simultaneous edits to the same field resolve the same way on both devices and report the conflict', () => {
+    const { ipad, iphone, sync } = fixture();
+    ipad.put('tasks', 't1', { title: 'Base' });
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    ipad.put('tasks', 't1', { title: 'iPad wins?' });
+    iphone.put('tasks', 't1', { title: 'iPhone wins?' }); // written later by the shared clock ordering
+    sync(ipad, 'ipad');
+    const onPhone = sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    expect(val(ipad, 'tasks', 't1', 'title')).toBe(val(iphone, 'tasks', 't1', 'title'));
+    expect(onPhone.conflicts).toHaveLength(1);
+    expect(onPhone.conflicts[0]).toMatchObject({ field: 'title' });
+    expect([onPhone.conflicts[0].kept, onPhone.conflicts[0].lost].sort()).toEqual(['iPad wins?', 'iPhone wins?']);
+    // The losing value is not silently dropped: it is reported for review.
+    expect(iphone.conflicts.length + ipad.conflicts.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('an exact tie is broken by device id, identically everywhere', () => {
+    const a: SyncDoc = { collection: 'tasks', id: 'x', deleted: null, fields: { title: { v: 'from-a', t: { wall: 5, counter: 0, node: 'a' } } } };
+    const b: SyncDoc = { collection: 'tasks', id: 'x', deleted: null, fields: { title: { v: 'from-b', t: { wall: 5, counter: 0, node: 'b' } } } };
+    expect(mergeDoc(a, b).fields.title.v).toBe('from-b');
+    expect(mergeDoc(b, a).fields.title.v).toBe('from-b');
+  });
+
+  it('merging is idempotent, commutative and tolerant of duplicates and reordering', () => {
+    const base = (v: string, wall: number, node: string): SyncDoc => ({ collection: 'tasks', id: 'x', deleted: null, fields: { title: { v, t: { wall, counter: 0, node } } } });
+    const d1 = base('one', 1, 'a');
+    const d2 = base('two', 2, 'b');
+    const d3 = base('three', 3, 'a');
+    const orders = [[d1, d2, d3], [d3, d2, d1], [d2, d3, d1, d3, d2, d1]];
+    for (const order of orders) {
+      const merged = order.reduce((acc, d) => mergeDoc(acc, d));
+      expect(merged.fields.title.v).toBe('three');
+    }
+  });
+
+  it('deleting after the other device edited removes the item on both', () => {
+    const { ipad, iphone, sync } = fixture();
+    ipad.put('tasks', 't1', { title: 'Doomed' });
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    iphone.put('tasks', 't1', { title: 'Edited on phone' });
+    sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    ipad.remove('tasks', 't1'); // later than every edit
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    for (const r of [ipad, iphone]) expect(r.visibleDocs().find((d) => d.id === 't1')).toBeUndefined();
+    ipad.put('tasks', 't1', { title: 'Back again' }); // a write after the tombstone restores it
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    expect(iphone.visibleDocs().find((d) => d.id === 't1')?.values.title).toBe('Back again');
+  });
+
+  it('replaying the same push twice changes nothing', () => {
+    const { server, token, ipad, iphone, sync } = fixture();
+    ipad.put('tasks', 't1', { title: 'Once' });
+    const pending = ipad.pendingDocs();
+    server.push(token, pending);
+    server.push(token, pending);
+    server.push(token, pending);
+    sync(iphone, 'iphone');
+    expect(iphone.visibleDocs().filter((d) => d.collection === 'tasks')).toHaveLength(1);
+  });
+});
+
+describe('owner isolation and deletion (mock only, not a vendor proof)', () => {
+  it('one owner never receives another owner\'s documents', () => {
+    const server = new MockServer();
+    const a = server.signIn('owner-a');
+    const b = server.signIn('owner-b');
+    const ra = new Replica('a-dev');
+    const rb = new Replica('b-dev');
+    const net = { online: true };
+    ra.put('checkins', '2027-01-11', { mood: 2 });
+    syncOnce(ra, server, a, net);
+    rb.put('tasks', 'b1', { title: 'B task' });
+    syncOnce(rb, server, b, net);
+    expect(rb.visibleDocs().some((d) => d.collection === 'checkins')).toBe(false);
+    expect(ra.visibleDocs().some((d) => d.id === 'b1')).toBe(false);
+  });
+
+  it('an unknown or signed-out token is refused', () => {
+    const server = new MockServer();
+    const token = server.signIn('owner');
+    expect(() => server.pull('forged', 0)).toThrow('unauthorized');
+    expect(() => server.push('forged', [])).toThrow('unauthorized');
+    server.signOut(token);
+    expect(() => server.pull(token, 0)).toThrow('unauthorized');
+  });
+
+  it('owner deletion removes every stored document and invalidates the token', () => {
+    const server = new MockServer();
+    const token = server.signIn('owner');
+    const r = new Replica('dev');
+    r.put('tasks', 't1', { title: 'x' });
+    r.put('tasks', 't2', { title: 'y' });
+    syncOnce(r, server, token, { online: true });
+    expect(server.countFor('owner')).toBe(2);
+    server.deleteAccountData(token);
+    expect(server.countFor('owner')).toBe(0);
+    expect(() => server.pull(token, 0)).toThrow('unauthorized');
+  });
+});
+
+describe('app state through sync', () => {
+  const normalise = (s: AppState) => ({
+    tasks: [...s.tasks].sort((a, b) => a.id.localeCompare(b.id)),
+    instances: [...s.instances].sort((a, b) => a.id.localeCompare(b.id)),
+    bills: [...s.bills].sort((a, b) => a.id.localeCompare(b.id)),
+    topThree: s.topThree,
+  });
+
+  it('the whole seeded state reaches a second device unchanged', () => {
+    const { ipad, iphone, sync } = fixture();
+    const state = seedState(D, TZ);
+    recordChange(ipad, null, state);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    const copy = stateFromReplica(seedState(D, TZ), iphone);
+    expect(normalise(copy)).toEqual(normalise(state));
+    expect(docsFromState(copy).length).toBe(docsFromState(state).length);
+  });
+
+  it('both devices opening the same new day offline does not double-count a postponement or duplicate anything', () => {
+    const { ipad, iphone, sync } = fixture();
+    const start = seedState(D, TZ);
+    recordChange(ipad, null, start);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    const tomorrow = addDays(D, 1);
+    const onIpad = openDay(start, tomorrow, 1);
+    const onIphone = openDay(start, tomorrow, 2);
+    recordChange(ipad, start, onIpad);
+    recordChange(iphone, start, onIphone);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    const merged = stateFromReplica(start, ipad);
+    const t1 = merged.tasks.find((t) => t.id === 't1')!;
+    expect(t1.postponeCount).toBe(1);
+    expect(t1.scheduledDay).toBe(tomorrow);
+    const ids = merged.instances.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(merged.tasks.length).toBe(start.tasks.length);
+    expect(normalise(stateFromReplica(start, iphone))).toEqual(normalise(merged));
+  });
+
+  it('completing a task on one device and adding one on another keeps both', () => {
+    const { ipad, iphone, sync } = fixture();
+    const start = seedState(D, TZ);
+    recordChange(ipad, null, start);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    const a = completeTask(start, 't1', D);
+    const b = addTask(start, newTask({ id: 'new1', title: 'Added on phone', createdDay: D }));
+    recordChange(ipad, start, a);
+    recordChange(iphone, start, b);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    const merged = stateFromReplica(start, ipad);
+    expect(merged.tasks.find((t) => t.id === 't1')!.status).toBe('done');
+    expect(merged.tasks.some((t) => t.id === 'new1')).toBe(true);
+  });
+
+  it('known limitation: reordering the same top three on two devices resolves by last write and reports a conflict', () => {
+    const { ipad, iphone, sync } = fixture();
+    const start = seedState(D, TZ);
+    recordChange(ipad, null, start);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    recordChange(ipad, start, setTopThree(start, D, ['t3', 't2', 't1']));
+    recordChange(iphone, start, setTopThree(start, D, ['t2', 't1', 't3']));
+    sync(ipad, 'ipad');
+    const onPhone = sync(iphone, 'iphone');
+    sync(ipad, 'ipad');
+    expect(onPhone.conflicts.some((c) => c.key === `topThree/${D}`)).toBe(true);
+    expect(stateFromReplica(start, ipad).topThree[D]).toEqual(stateFromReplica(start, iphone).topThree[D]);
+  });
+
+  it('the audit log is device-local and is not synced', () => {
+    const docs = docsFromState(seedState(D, TZ));
+    expect(docs.some((d) => d.collection === 'audit')).toBe(false);
+  });
+});

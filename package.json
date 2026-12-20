@@ -1,0 +1,38 @@
+{
+  "name": "project-her-foundation",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Project HER Build Assignment 01: fictional-data foundation prototype (no backend, no accounts, no real data)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "build:public-test": "VITE_PUBLIC_TEST=1 vite build",
+    "preview": "vite preview --host --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "VITE_TEST_HOOKS=1 vite build && node e2e/run.mjs",
+    "screenshots": "node e2e/screenshots.mjs",
+    "contrast-report": "WRITE_CONTRAST_REPORT=1 vitest run tests/unit/contrast-report.test.ts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
