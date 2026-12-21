@@ -1,4 +1,7 @@
 import { Replica, mergeDoc, type SyncDoc } from '../../src/sync/replica';
+import { toggleSelfCare, setMeal, setPageNote } from '../../src/domain/planner';
+import { deleteJournalEntry } from '../../src/domain/journal';
+import { addStroke } from '../../src/domain/ink';
 import { MockServer, syncOnce, type Network } from '../../src/sync/server';
 import { recordChange, stateFromReplica, docsFromState } from '../../src/sync/docs';
 import { Clock, compareHLC } from '../../src/sync/hlc';
@@ -271,5 +274,88 @@ describe('app state through sync', () => {
   it('the audit log is device-local and is not synced', () => {
     const docs = docsFromState(seedState(D, TZ));
     expect(docs.some((d) => d.collection === 'audit')).toBe(false);
+  });
+});
+
+describe('planner pages through sync', () => {
+  const sync2 = () => {
+    const f = fixture();
+    const state = seedState(D, TZ);
+    recordChange(f.ipad, null, state);
+    f.sync(f.ipad, 'ipad');
+    f.sync(f.iphone, 'iphone');
+    return { ...f, state };
+  };
+
+  it('the seeded planner (blocks, routines, checklist, journal, habits, day pages) reaches the second device', () => {
+    const { iphone, state } = sync2();
+    const copy = stateFromReplica(seedState(D, TZ), iphone);
+    for (const k of ['blocks', 'routines', 'checklist', 'journal', 'habits', 'dayPages', 'habitLog'] as const) {
+      expect(copy[k], k).toEqual(state[k]);
+    }
+  });
+
+  it('offline planner edits on both devices queue, merge and both survive', () => {
+    const { ipad, iphone, net, sync, state } = sync2();
+    net.ipad.online = false;
+    net.iphone.online = false;
+    const a = toggleSelfCare(state, D, 'hydrate');
+    recordChange(ipad, state, a);
+    const b = setMeal(state, D, 'lunch', 'Salad');
+    recordChange(iphone, state, b);
+    expect(() => sync(ipad, 'ipad')).toThrow('offline');
+    expect(() => sync(iphone, 'iphone')).toThrow('offline');
+    expect(ipad.pendingCount()).toBeGreaterThan(0);
+    expect(iphone.pendingCount()).toBeGreaterThan(0);
+    net.ipad.online = true;
+    net.iphone.online = true;
+    for (let i = 0; i < 2; i++) { sync(ipad, 'ipad'); sync(iphone, 'iphone'); }
+    for (const r of [ipad, iphone]) {
+      const page = stateFromReplica(seedState(D, TZ), r).dayPages[D];
+      // Self-care is one field and lunch another field of the same page: nothing is lost.
+      expect(page.selfCare).toContain('hydrate');
+      expect(page.meals.lunch).toBe('Salad');
+    }
+  });
+
+  it('deleting a journal entry on one device removes it on the other', () => {
+    const { ipad, iphone, sync, state } = sync2();
+    const id = state.journal[0].id;
+    recordChange(ipad, state, deleteJournalEntry(state, id));
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    expect(stateFromReplica(seedState(D, TZ), iphone).journal.some((j) => j.id === id)).toBe(false);
+  });
+
+  it('typed page notes sync but handwriting stays on the device (known limitation)', () => {
+    const { ipad, iphone, sync, state } = sync2();
+    let next = setPageNote(state, 'd:2027-01-11', 'typed note');
+    next = addStroke(next, 'd:2027-01-11', { c: 'ink', w: 2, p: [1, 1, 60, 60, 120, 120] }).state;
+    recordChange(ipad, state, next);
+    expect(docsFromState(next).some((d) => JSON.stringify(d.values).includes('"strokes"'))).toBe(false);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    const copy = stateFromReplica(seedState(D, TZ), iphone);
+    expect(copy.pageNotes['d:2027-01-11']).toBe('typed note');
+    expect(copy.ink['d:2027-01-11']).toBeUndefined();
+  });
+
+  it('a second account never receives the first account\'s planner pages', () => {
+    const { server, state } = sync2();
+    const other = server.signIn('owner-b');
+    const rb = new Replica('b-dev');
+    syncOnce(rb, server, other, { online: true });
+    expect(docsFromState(stateFromReplica(seedState(D, TZ), rb)).length).toBeGreaterThan(0); // seeded defaults only
+    expect(rb.visibleDocs().some((d) => ['journal', 'dayPages', 'blocks'].includes(d.collection))).toBe(false);
+    expect(state.journal.length).toBeGreaterThan(0);
+  });
+
+  it('restoring a backup then recording the change overwrites the other device without losing the backup content', () => {
+    const { ipad, iphone, sync, state } = sync2();
+    const restored = { ...state, journal: state.journal.slice(0, 1) };
+    recordChange(ipad, state, restored);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    expect(stateFromReplica(seedState(D, TZ), iphone).journal).toHaveLength(1);
   });
 });

@@ -1,9 +1,19 @@
 import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/quicksand/latin-600.css';
+import '@fontsource/quicksand/latin-700.css';
+import '@fontsource/caveat/latin-600.css';
 import './ui/styles.css';
+import './ui/planner.css';
 import { App, type Tab } from './ui/App';
 import { StoreProvider } from './ui/store';
 import { IndexedDbAdapter, MemoryAdapter } from './data/storage';
+import { SupabaseClient } from './sync/supabase';
+
+// Only the public project address and the public (publishable) key are ever read here. Never a secret key.
+const syncClient = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  ? new SupabaseClient({ url: import.meta.env.VITE_SUPABASE_URL, publishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY })
+  : null;
 
 /**
  * Test hooks, active only in development or in a build made with VITE_TEST_HOOKS=1.
@@ -22,7 +32,7 @@ function Root() {
   const adapter = useMemo(() => (params.get('store') === 'memory' ? new MemoryAdapter() : new IndexedDbAdapter()), [params]);
   const tab = (params.get('tab') as Tab | null) ?? 'today';
   return (
-    <StoreProvider adapter={adapter} now={now} zone={params.get('tz') ?? undefined}>
+    <StoreProvider adapter={adapter} now={now} zone={params.get('tz') ?? undefined} sync={syncClient}>
       <App initialTab={tab} />
     </StoreProvider>
   );

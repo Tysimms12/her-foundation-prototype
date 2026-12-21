@@ -9,12 +9,13 @@ interface Row { palette: string; pair: string; use: string; kind: Kind; fg: stri
 /** Every actual foreground/background pair the app renders, per theme, with the WCAG 2.2 AA minimum that applies. */
 export function buildRows(): Row[] {
   const rows: Row[] = [];
-  for (const p of PALETTES) {
-    const t = resolveTheme(p.id, null);
+  for (const [p, appearance] of PALETTES.flatMap((q) => (['palette', 'white', 'dark'] as const).map((a) => [q, a] as const))) {
+    const t = resolveTheme(p.id, null, appearance);
+    const label = appearance === 'palette' ? p.name : `${p.name} (${appearance})`;
     const add = (pair: string, use: string, kind: Kind, fg: string, bg: string) => {
       const ratio = contrastRatio(fg, bg);
       const min = kind === 'text' ? 4.5 : kind === 'non-text' ? 3 : null;
-      rows.push({ palette: p.name, pair, use, kind, fg, bg, ratio, min, pass: min === null ? null : ratio >= min });
+      rows.push({ palette: label, pair, use, kind, fg, bg, ratio, min, pass: min === null ? null : ratio >= min });
     };
     add('Primary on Canvas', 'Headings and body text on the page', 'text', t.ink, t.bg);
     add('Primary on White card', 'Headings and body text in cards', 'text', t.ink, t.surface);
@@ -27,6 +28,14 @@ export function buildRows(): Row[] {
     add('Good status text on card', 'Status wording (never color alone)', 'text', t.good, t.surface);
     add('Warning status text on card', 'Status wording (never color alone)', 'text', t.warn, t.surface);
     add('Critical status text on card', 'Status wording (never color alone)', 'text', t.critical, t.surface);
+    add('Primary on Supporting tint', 'D2 cards tinted from Supporting', 'text', t.ink, t.tintSupporting);
+    add('Primary on Accent tint', 'D2 cards tinted from Accent', 'text', t.ink, t.tintAccent);
+    add('Primary on Secondary tint', 'D2 cards tinted from Secondary', 'text', t.ink, t.tintSecondary);
+    add('Muted on Supporting tint', 'Hints in D2 cards', 'text', t.muted, t.tintSupporting);
+    add('Muted on Accent tint', 'Hints in D2 cards', 'text', t.muted, t.tintAccent);
+    add('Muted on Secondary tint', 'Hints in D2 cards', 'text', t.muted, t.tintSecondary);
+    add('Primary on page header fill', 'D2 page header title', 'text', t.ink, t.headerFill);
+    add('Text on Secondary label', 'D2 section labels filled with Secondary', 'text', t.onLabelSecondary, t.labelSecondary);
     add('Secondary on White card', 'Input borders and outlines', 'non-text', t.secondary, t.surface);
     add('Progress fill on White card', 'Progress indicators', 'non-text', t.accentUi, t.surface);
     add('Focus ring on White card', 'Keyboard focus', 'non-text', t.focus, t.surface);

@@ -9,6 +9,10 @@ export interface StorageAdapter {
   load(): Promise<AppState | null>;
   save(state: AppState): Promise<void>;
   clear(): Promise<void>;
+  /** Small named extras (such as the sync queue) kept next to the app data. Optional. */
+  loadAux?(name: string): Promise<string | null>;
+  saveAux?(name: string, text: string): Promise<void>;
+  clearAux?(name: string): Promise<void>;
 }
 
 export class MemoryAdapter implements StorageAdapter {
@@ -22,6 +26,16 @@ export class MemoryAdapter implements StorageAdapter {
   }
   async clear() {
     this.data = null;
+  }
+  private aux = new Map<string, string>();
+  async loadAux(name: string) {
+    return this.aux.get(name) ?? null;
+  }
+  async saveAux(name: string, text: string) {
+    this.aux.set(name, text);
+  }
+  async clearAux(name: string) {
+    this.aux.delete(name);
   }
 }
 
@@ -72,6 +86,30 @@ export class IndexedDbAdapter implements StorageAdapter {
     const db = await open(this.dbName);
     try {
       await run(db, 'readwrite', (s) => s.delete(KEY));
+    } finally {
+      db.close();
+    }
+  }
+  async loadAux(name: string) {
+    const db = await open(this.dbName);
+    try {
+      return (await run<string | undefined>(db, 'readonly', (s) => s.get(`aux:${name}`))) ?? null;
+    } finally {
+      db.close();
+    }
+  }
+  async saveAux(name: string, text: string) {
+    const db = await open(this.dbName);
+    try {
+      await run(db, 'readwrite', (s) => s.put(text, `aux:${name}`));
+    } finally {
+      db.close();
+    }
+  }
+  async clearAux(name: string) {
+    const db = await open(this.dbName);
+    try {
+      await run(db, 'readwrite', (s) => s.delete(`aux:${name}`));
     } finally {
       db.close();
     }

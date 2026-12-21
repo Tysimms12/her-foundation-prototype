@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 
-export function Card({ id, title, children, action }: { id: string; title: string; children: ReactNode; action?: ReactNode }) {
+/** A page card. Color-block look: tint and label color rotate through the palette by position (see planner.css). `tone` forces one. */
+export function Card({ id, title, children, action, tone }: { id: string; title: string; children: ReactNode; action?: ReactNode; tone?: 0 | 1 | 2 | 3 }) {
   return (
-    <section className="card" aria-labelledby={`${id}-h`} data-card={id}>
+    <section className={tone === undefined ? 'card' : `card tone-${tone}`} aria-labelledby={`${id}-h`} data-card={id}>
       <div className="card-head">
         <h2 id={`${id}-h`}>{title}</h2>
         {action}

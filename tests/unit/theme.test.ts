@@ -164,3 +164,26 @@ describe('custom color guidance', () => {
     expect(explainAdjustments('melanin-luxe', { background: '#1A1A1A' }).join(' ')).toMatch(/dark mode/);
   });
 });
+
+describe('page background: palette, white, dark, match device', () => {
+  it('white and dark pass every contrast check on all eight palettes', () => {
+    for (const p of PALETTES) {
+      for (const a of ['white', 'dark'] as const) {
+        const t = resolveTheme(p.id, null, a);
+        for (const c of themeChecks(t)) expect(contrastRatio(c.fg, c.bg), `${p.name} ${a} / ${c.name}`).toBeGreaterThanOrEqual(c.min);
+      }
+    }
+  });
+  it('white is plain white, dark is dark, and the old cream Canvas is still computable for the contrast report', () => {
+    const p = PALETTES[0];
+    expect(resolveTheme(p.id, null, 'white').bg).toBe('#FFFFFF');
+    expect(resolveTheme(p.id, null, 'dark').dark).toBe(true);
+    expect(resolveTheme(p.id, null, 'palette').bg).toBe(p.canvas);
+  });
+  it('match device follows the device setting, and a custom background still wins', () => {
+    const p = PALETTES[1];
+    expect(resolveTheme(p.id, null, 'device', true).dark).toBe(true);
+    expect(resolveTheme(p.id, null, 'device', false).bg).toBe('#FFFFFF');
+    expect(resolveTheme(p.id, { background: '#FFEEDD' }, 'dark').bg).toBe('#FFEEDD');
+  });
+});

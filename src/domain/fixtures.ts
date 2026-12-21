@@ -2,6 +2,7 @@ import { addDays, timestampOf, type DayKey } from './time';
 import { emptyState } from './state';
 import { ensureInstances } from './commitments';
 import { newTask } from './tasks';
+import { applyRoutine } from './planner';
 import type { AppState, Commitment } from './types';
 
 /**
@@ -56,7 +57,30 @@ export function seedState(today: DayKey, timeZone: string): AppState {
     notes: [{ id: 'n1', text: 'Ask the sample landlord about the leaky tap', createdDay: yesterday, taskId: null }],
     settings: { ...base.settings, lastRolloverDay: today },
     dayModes: { [today]: 'executive' },
+    routines: [
+      { id: 'r-morning', title: 'Morning reset', steps: [{ id: 's1', title: 'Drink a glass of water' }, { id: 's2', title: 'Open the curtains' }, { id: 's3', title: 'Read today’s page' }, { id: 's4', title: 'Stretch for five minutes' }] },
+      { id: 'r-evening', title: 'Evening wind-down', steps: [{ id: 's1', title: 'Tidy one surface' }, { id: 's2', title: 'Choose tomorrow’s top three' }, { id: 's3', title: 'Lay out tomorrow’s things' }, { id: 's4', title: 'Lights out on time' }] },
+      { id: 'r-shift', title: 'Shift prep', steps: [{ id: 's1', title: 'Pack bag' }, { id: 's2', title: 'Charge phone' }, { id: 's3', title: 'Prep a meal' }] },
+    ],
+    habits: [
+      { id: 'h1', title: 'Water goal' },
+      { id: 'h2', title: 'Move my body' },
+      { id: 'h3', title: 'Read' },
+      { id: 'h4', title: 'Early night' },
+    ],
+    habitLog: { [yesterday]: ['h1', 'h3'], [addDays(today, -2)]: ['h1', 'h2', 'h4'], [addDays(today, -3)]: ['h1', 'h2'] },
+    blocks: [
+      { id: 'k1', day: today, startMin: 9 * 60, durMin: 60, title: 'Focus block', taskId: 't1', routineId: null, done: false },
+      { id: 'k2', day: today, startMin: 12 * 60 + 30, durMin: 30, title: 'Meal', taskId: null, routineId: null, done: false },
+      { id: 'k3', day: tomorrow, startMin: 10 * 60, durMin: 120, title: 'Draft chapter outline', taskId: 't4', routineId: null, done: false },
+    ],
+    journal: [
+      { id: 'j1', day: yesterday, promptId: 'p-gratitude', text: 'Sample entry: a quiet morning, finished the first draft, and took a short walk.', createdTs: t(yesterday, 21 * 60), updatedTs: t(yesterday, 21 * 60) },
+      { id: 'j2', day: addDays(today, -3), promptId: null, text: 'Sample entry: busy day. Learning to put the three important things first.', createdTs: t(addDays(today, -3), 20 * 60), updatedTs: t(addDays(today, -3), 20 * 60) },
+    ],
+    dayPages: { [yesterday]: { selfCare: ['hydrate', 'mindful'], meals: { breakfast: 'Oatmeal and fruit', lunch: '', dinner: 'Rice and veggies', snacks: '' }, gratitude: ['A quiet moment'], win: 'Finished the sample draft', tomorrow: [], word: 'Steady' } },
   };
+  s = applyRoutine(s, 'r-morning', today);
   s = ensureInstances(s, today);
   return s;
 }

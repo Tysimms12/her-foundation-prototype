@@ -23,6 +23,9 @@ export function defaultSettings(timeZone: string): Settings {
     urgentWindowDays: 3,
     weights: { ...DEFAULT_WEIGHTS },
     financeEnabled: true,
+    weekStartsOn: 1,
+    appearance: 'white',
+    handwritingFont: true,
     lastRolloverDay: null,
   };
 }
@@ -42,7 +45,39 @@ export function emptyState(timeZone: string): AppState {
     wellness: {},
     checkins: {},
     notes: [],
+    blocks: [],
+    routines: [],
+    checklist: [],
+    journal: [],
+    academy: { placement: null, lessons: {} },
+    dayPages: {},
+    habits: [],
+    habitLog: {},
+    pageNotes: {},
+    ink: {},
     audit: [],
+  };
+}
+
+/**
+ * Older saved data and backups lack the planner collections. Fill them in so every screen can rely on them.
+ * Nothing existing is changed or removed.
+ */
+export function normalizeState(x: AppState): AppState {
+  const loose = x as Partial<AppState> & { settings: Partial<AppState['settings']> };
+  return {
+    ...x,
+    settings: { ...x.settings, weekStartsOn: loose.settings.weekStartsOn === 0 ? 0 : 1, handwritingFont: loose.settings.handwritingFont !== false, appearance: (['white', 'dark', 'device'] as const).find((a) => a === loose.settings.appearance) ?? 'white' },
+    blocks: loose.blocks ?? [],
+    routines: loose.routines ?? [],
+    checklist: loose.checklist ?? [],
+    journal: loose.journal ?? [],
+    academy: loose.academy ?? { placement: null, lessons: {} },
+    dayPages: loose.dayPages ?? {},
+    habits: loose.habits ?? [],
+    habitLog: loose.habitLog ?? {},
+    pageNotes: loose.pageNotes ?? {},
+    ink: loose.ink ?? {},
   };
 }
 

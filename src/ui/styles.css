@@ -100,13 +100,6 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
 
 .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .save-error { position: fixed; left: 1rem; right: 1rem; bottom: calc(5.5rem + env(safe-area-inset-bottom)); background: var(--surface); border: 2px solid var(--critical); color: var(--critical); padding: 0.75rem 1rem; border-radius: 0.7rem; font-weight: 600; z-index: 6; }
-.bottom { position: fixed; left: 0; right: 0; bottom: 0; background: var(--primary); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) calc(0.25rem + env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left)); z-index: 5; }
-.navbtn { display: grid; justify-items: center; gap: 0.1rem; min-height: 3.25rem; padding: 0.35rem 0.1rem; background: none; border: 0; color: var(--on-primary); border-radius: 0.7rem; font-size: min(0.8125rem, 18px); font-weight: 600; cursor: pointer; min-width: 0; }
-/* Like iOS tab bars, the bar's own labels stop growing at very large text sizes so five tabs always fit. Page content keeps scaling. */
-.navbtn .ico { font-size: min(1.25rem, 26px); line-height: 1; }
-.navbtn[aria-current="page"] { background: var(--nav-selected); box-shadow: inset 0 -3px 0 var(--accent); }
-.navbtn:focus-visible { outline-color: var(--on-primary); }
-@media (min-width: 46rem) { .bottom { left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, 100%); border-radius: 1.2rem 1.2rem 0 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
 /* Decorative geometric band. Uses the palette's Supporting and Accent colors; carries no meaning. */
@@ -115,7 +108,6 @@ details summary { cursor: pointer; min-height: 2.75rem; display: flex; align-ite
   linear-gradient(225deg, var(--supporting) 25%, transparent 25%) -0.4rem 0 / 0.8rem 0.8rem,
   linear-gradient(315deg, var(--accent) 25%, transparent 25%) 0 0 / 0.8rem 0.8rem,
   linear-gradient(45deg, var(--accent) 25%, transparent 25%) 0 0 / 0.8rem 0.8rem; background-color: var(--surface); border: 1px solid var(--secondary); }
-.card { box-shadow: inset 0 0.25rem 0 var(--accent); padding-top: 1.25rem; }
 
 /* Selected state never relies on color alone: a check mark is added. */
 .seg.on::before, .chip.on::before { content: "✓"; content: "✓" / ""; margin-right: 0.35rem; }

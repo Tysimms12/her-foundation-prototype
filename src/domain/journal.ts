@@ -1,5 +1,5 @@
 import type { DayKey } from './time';
-import type { AppState, CheckIn, Note, WellnessLog } from './types';
+import type { AppState, CheckIn, JournalEntry, Note, WellnessLog } from './types';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
 
@@ -49,3 +49,45 @@ export function noteToTask(state: AppState, noteId: string, taskId: string, day:
   };
   return { ...state, tasks: [...state.tasks, task], notes: state.notes.map((n) => (n.id === noteId ? { ...n, taskId } : n)) };
 }
+
+/** Optional prompts. Choosing one is never required. */
+export const JOURNAL_PROMPTS: { id: string; text: string }[] = [
+  { id: 'p-gratitude', text: 'What is one thing that went well today?' },
+  { id: 'p-release', text: 'What do you want to set down before tomorrow?' },
+  { id: 'p-proud', text: 'What is something you handled that you are proud of?' },
+  { id: 'p-need', text: 'What do you need more of this week?' },
+  { id: 'p-energy', text: 'What gave you energy today, and what took it?' },
+  { id: 'p-next', text: 'What is one small step for tomorrow?' },
+  { id: 'p-body', text: 'How did your body feel today?' },
+  { id: 'p-future', text: 'What would your future self thank you for this week?' },
+];
+
+export const JOURNAL_MAX_CHARS = 5000;
+
+/**
+ * Create a journal entry for a date, or update an existing one. Blank new entries are ignored.
+ * Journal text is sample data only in this prototype and is not encrypted (see the defect list).
+ */
+export function saveJournalEntry(state: AppState, e: { id: string; day: DayKey; promptId: string | null; text: string }, nowTs: number): AppState {
+  const text = e.text.slice(0, JOURNAL_MAX_CHARS);
+  const existing = state.journal.find((j) => j.id === e.id);
+  if (existing) {
+    if (existing.text === text && existing.promptId === e.promptId) return state;
+    const next: JournalEntry = { ...existing, text, promptId: e.promptId, updatedTs: nowTs };
+    return { ...state, journal: state.journal.map((j) => (j.id === e.id ? next : j)) };
+  }
+  if (!text.trim()) return state;
+  const entry: JournalEntry = { id: e.id, day: e.day, promptId: e.promptId, text, createdTs: nowTs, updatedTs: nowTs };
+  return { ...state, journal: [...state.journal, entry] };
+}
+
+export function deleteJournalEntry(state: AppState, id: string): AppState {
+  return { ...state, journal: state.journal.filter((j) => j.id !== id) };
+}
+
+/** Newest date first, then newest edit first. */
+export function journalByDate(state: AppState): JournalEntry[] {
+  return [...state.journal].sort((a, b) => (a.day === b.day ? b.updatedTs - a.updatedTs : a.day < b.day ? 1 : -1));
+}
+
+export const promptText = (id: string | null): string | null => JOURNAL_PROMPTS.find((p) => p.id === id)?.text ?? null;

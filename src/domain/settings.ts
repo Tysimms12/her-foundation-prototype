@@ -2,7 +2,7 @@ import { audit } from './state';
 import { DEFAULT_PALETTE } from './palettes';
 import { validateCustom } from './theme';
 import type { DayKey } from './time';
-import type { AppState, CustomColors, Mode, PaletteId } from './types';
+import type { Appearance, AppState, CustomColors, Mode, PaletteId } from './types';
 
 /** Switching mode changes the view and which commitments apply. It never deletes or alters data. */
 export function setMode(state: AppState, mode: Mode, today: DayKey, nowTs: number): AppState {
@@ -26,9 +26,15 @@ export function setCustomColors(state: AppState, custom: CustomColors, nowTs: nu
   return { ok: true, state: audit(next, nowTs, 'custom-colors', 'Custom colors applied.') };
 }
 
+/** Light, white, dark or follow the device. Colors and content are untouched. */
+export function setAppearance(state: AppState, appearance: Appearance, nowTs: number): AppState {
+  if (state.settings.appearance === appearance) return state;
+  return audit({ ...state, settings: { ...state.settings, appearance } }, nowTs, 'appearance', `Page background set to ${appearance}.`);
+}
+
 /** Restore the default look. Content and Life Path are preserved. */
 export function resetTheme(state: AppState, nowTs: number): AppState {
-  const next = { ...state, settings: { ...state.settings, paletteId: DEFAULT_PALETTE, custom: null } };
+  const next = { ...state, settings: { ...state.settings, paletteId: DEFAULT_PALETTE, custom: null, appearance: 'white' as const } };
   return audit(next, nowTs, 'theme-reset', 'Theme reset to the default palette.');
 }
 

@@ -5,40 +5,78 @@ import { Plan } from './Plan';
 import { Money } from './Money';
 import { Care } from './Care';
 import { More } from './More';
+import { Month, monthLabel } from './Month';
+import { Week, weekLabel } from './Week';
+import { DayPage } from './Day';
+import { Journal } from './Journal';
+import { Academy } from './Academy';
+import { Icon } from './trackers';
 import { PANEL_PLANS } from '../domain/modes';
 import { setMode } from '../domain/settings';
 import { modeOn } from '../domain/state';
 import { MODES } from '../domain/types';
-import { formatDayLabel } from '../domain/time';
+import { formatDayLabel, type DayKey } from '../domain/time';
+import { firstOfMonth, weekOf } from '../domain/calendar';
 
-export type Tab = 'today' | 'plan' | 'money' | 'care' | 'more';
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'today', label: 'Today', icon: '◉' },
-  { id: 'plan', label: 'Plan', icon: '☰' },
-  { id: 'money', label: 'Money', icon: '$' },
-  { id: 'care', label: 'Care', icon: '♡' },
-  { id: 'more', label: 'More', icon: '⋯' },
+export type Tab = 'today' | 'month' | 'week' | 'day' | 'journal' | 'academy' | 'plan' | 'money' | 'care' | 'more';
+const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+  { id: 'today', label: 'Home', icon: 'home' },
+  { id: 'month', label: 'Month', icon: 'month' },
+  { id: 'week', label: 'Week', icon: 'week' },
+  { id: 'day', label: 'Day', icon: 'day' },
+  { id: 'journal', label: 'Journal', icon: 'journal' },
+  { id: 'academy', label: 'Academy', icon: 'academy' },
+  { id: 'plan', label: 'Tasks', icon: 'tasks' },
+  { id: 'money', label: 'Money', icon: 'money' },
+  { id: 'care', label: 'Care', icon: 'care' },
+  { id: 'more', label: 'More', icon: 'more' },
 ];
+const SUBTITLE: Partial<Record<Tab, string>> = {
+  today: 'your command center',
+  month: 'a month at a glance',
+  week: 'your seven-day spread',
+  day: 'plan today, shine always',
+  journal: 'soft words, safe place',
+  academy: 'learn at your own pace',
+  plan: 'tasks and the master list',
+  money: 'bills first',
+  care: 'commitments and score',
+  more: 'settings and backup',
+};
 
-export function App({ initialTab = 'today' }: { initialTab?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; initialDay?: DayKey }) {
   const { state, today, update, announce, message, saveStatus } = useStore();
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [viewDay, setViewDay] = useState<DayKey>(initialDay ?? today);
+  const [anchor, setAnchor] = useState<DayKey>(firstOfMonth(initialDay ?? today));
   const mode = modeOn(state, today);
   const go = (t: Tab) => {
     setTab(t);
     window.scrollTo?.(0, 0);
   };
+  const openDay = (d: DayKey) => {
+    setViewDay(d);
+    go('day');
+  };
+  const title =
+    tab === 'today' ? formatDayLabel(today)
+    : tab === 'month' ? monthLabel(anchor)
+    : tab === 'week' ? `Week of ${weekLabel(weekOf(viewDay, state.settings.weekStartsOn))}`
+    : tab === 'day' ? formatDayLabel(viewDay)
+    : tab === 'journal' ? 'Journal'
+    : tab === 'academy' ? 'HER Academy'
+    : TABS.find((t) => t.id === tab)!.label;
   return (
-    <div className="shell">
+    <div className={state.settings.handwritingFont ? 'shell hwf' : 'shell'}>
       <a className="skip" href="#main">Skip to content</a>
       {import.meta.env.VITE_PUBLIC_TEST === '1' && (
         <p className="public-banner" role="note">Public test build. Use sample data only. Do not enter real information.</p>
       )}
       <header className="top">
-        <div className="motif" aria-hidden="true" />
-        <div>
+        <div className="top-text">
           <p className="eyebrow">Project HER · sample data, not real</p>
-          <h1>{tab === 'today' ? formatDayLabel(today) : TABS.find((t) => t.id === tab)!.label}</h1>
+          <h1>{title}</h1>
+          <p className="script">{SUBTITLE[tab]}</p>
           {tab === 'today' && <p className="sub">Your day started at {Math.floor(state.settings.dayBoundaryMinutes / 60) % 12 || 12}:{String(state.settings.dayBoundaryMinutes % 60).padStart(2, '0')} {state.settings.dayBoundaryMinutes < 720 ? 'AM' : 'PM'}.</p>}
         </div>
         <ScoreChip />
@@ -55,6 +93,11 @@ export function App({ initialTab = 'today' }: { initialTab?: Tab }) {
       </header>
       <main id="main" tabIndex={-1}>
         {tab === 'today' && <Dashboard go={go} />}
+        {tab === 'month' && <Month anchor={anchor} setAnchor={setAnchor} viewDay={viewDay} openDay={openDay} />}
+        {tab === 'week' && <Week day={viewDay} setDay={setViewDay} openDay={openDay} />}
+        {tab === 'day' && <DayPage day={viewDay} setDay={setViewDay} />}
+        {tab === 'journal' && <Journal day={viewDay} setDay={setViewDay} />}
+        {tab === 'academy' && <Academy />}
         {tab === 'plan' && <Plan />}
         {tab === 'money' && <Money />}
         {tab === 'care' && <Care />}
@@ -62,13 +105,17 @@ export function App({ initialTab = 'today' }: { initialTab?: Tab }) {
       </main>
       <div className="live" role="status" aria-live="polite" aria-atomic="true">{message}</div>
       {saveStatus === 'error' && <p role="alert" className="save-error">Could not save on this device. Download a backup from More.</p>}
-      <nav className="bottom" aria-label="Main">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className="navbtn" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-            <span aria-hidden="true" className="ico">{t.icon}</span>
-            <span>{t.label}</span>
-          </button>
-        ))}
+      <nav className="tabs" aria-label="Main">
+        <ul>
+          {TABS.map((t, i) => (
+            <li key={t.id}>
+              <button type="button" className={`navbtn tone-${i % 4}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+                <span className="ico"><Icon name={t.icon} /></span>
+                <span className="navlabel">{t.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </nav>
     </div>
   );

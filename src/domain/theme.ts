@@ -1,6 +1,6 @@
 import { contrastRatio, ensureContrast, isHex, luminance, mix, pickReadable } from './contrast';
 import { getPalette } from './palettes';
-import type { CustomColors, PaletteId } from './types';
+import type { Appearance, CustomColors, PaletteId } from './types';
 
 /** Resolved color roles. Every text role is guaranteed to meet WCAG AA against its background. */
 export interface Theme {
@@ -23,6 +23,17 @@ export interface Theme {
   /** Palette Supporting. Decorative only; never carries text or meaning. */
   supporting: string;
   border: string;
+  /**
+   * D2 color-block roles. All are backgrounds that ink (the Primary text color) reads on at 4.5:1 or better,
+   * built from Supporting, Accent and Secondary. They tint cards, headers and trackers; no meaning rides on color alone.
+   */
+  tintSupporting: string;
+  tintAccent: string;
+  tintSecondary: string;
+  headerFill: string;
+  /** Secondary used as a solid label fill, with readable text on it. */
+  labelSecondary: string;
+  onLabelSecondary: string;
   focus: string;
   good: string;
   warn: string;
@@ -45,9 +56,24 @@ export function validateCustom(custom: CustomColors): CustomResult {
   return { ok: true, custom };
 }
 
-export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null): Theme {
+/** The strongest blend of `base` into `surface`, starting at `start`, that ink still reads on at 4.5:1. */
+function tintFor(base: string, surface: string, texts: string[], start: number): string {
+  for (let a = start; a > 0.04; a -= 0.03) {
+    const t = mix(surface, base, a);
+    if (texts.every((c) => contrastRatio(c, t) >= 4.5)) return t;
+  }
+  return surface;
+}
+
+/**
+ * `appearance` picks the page background: the palette's Canvas (default), white, dark (the palette's Primary
+ * pulled toward black) or the device setting. A custom background color, when set, wins over all of these.
+ */
+export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null, appearance: Appearance = 'palette', deviceDark = false): Theme {
   const palette = getPalette(paletteId);
-  const bg = custom?.background && isHex(custom.background) ? custom.background.toUpperCase() : palette.canvas;
+  const mode: Appearance = appearance === 'device' ? (deviceDark ? 'dark' : 'white') : appearance;
+  const baseBg = mode === 'white' ? '#FFFFFF' : mode === 'dark' ? mix(palette.primary, '#000000', 0.55) : palette.canvas;
+  const bg = custom?.background && isHex(custom.background) ? custom.background.toUpperCase() : baseBg;
   // Light text wins over dark text below this luminance (equal contrast with black at about 0.179).
   const dark = luminance(bg) < 0.179;
   // Cards are white on light pages. On a dark custom page they sit slightly off the page color.
@@ -69,11 +95,20 @@ export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null):
   const onAccent = pickReadable(accent, [ink, '#000000', '#FFFFFF']);
   // The accent token itself is decorative. Wherever it must be read as text or seen as an essential
   // indicator, a darkened copy that meets the minimum is used instead.
-  const accentText = ensureContrast(accent, surface, 4.5);
   const accentUi = ensureContrast(accent, surface, 3);
   // Secondary: supporting interface elements (borders, outlines), adjusted to at least 3:1.
   const secondary = ensureContrast(dark ? mix(ink, surface, 0.45) : palette.secondary, surface, 3);
   const focus = ensureContrast(dark ? '#FFD166' : primary, surface, 3);
+  const tintSupporting = tintFor(palette.supporting, surface, [ink, muted], 0.34);
+  const tintAccent = tintFor(accent, surface, [ink, muted], 0.4);
+  const tintSecondary = tintFor(secondary, surface, [ink, muted], 0.24);
+  // The header is the full Supporting color when ink reads on it, otherwise the strongest blend that does.
+  const headerFill = contrastRatio(ink, palette.supporting) >= 4.5 && !dark ? palette.supporting : tintFor(palette.supporting, surface, [ink], 0.7);
+  // Anything read as colored text must work on the deepest card tint, which is darker than white.
+  const deepest = [tintSupporting, tintAccent, tintSecondary].reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
+  const accentText = ensureContrast(accent, deepest, 4.5);
+  const labelSecondary = secondary;
+  const onLabelSecondary = pickReadable(secondary, ['#FFFFFF', ink, '#000000']);
   return {
     bg,
     surface,
@@ -88,11 +123,17 @@ export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null):
     accentUi,
     secondary,
     border: secondary,
+    tintSupporting,
+    tintAccent,
+    tintSecondary,
+    headerFill,
+    labelSecondary,
+    onLabelSecondary,
     supporting: palette.supporting,
     focus,
-    good: ensureContrast('#1B6B3A', surface, 4.5),
-    warn: ensureContrast('#8A5A00', surface, 4.5),
-    critical: ensureContrast('#A4161A', surface, 4.5),
+    good: ensureContrast('#1B6B3A', deepest, 4.5),
+    warn: ensureContrast('#8A5A00', deepest, 4.5),
+    critical: ensureContrast('#A4161A', deepest, 4.5),
     dark,
   };
 }
@@ -110,6 +151,15 @@ export function themeChecks(theme: Theme): { name: string; fg: string; bg: strin
     { name: 'Text on selected navigation', fg: theme.onPrimary, bg: theme.navSelected, min: 4.5 },
     { name: 'Progress indicator on cards', fg: theme.accentUi, bg: theme.surface, min: 3 },
     { name: 'Borders and controls', fg: theme.border, bg: theme.surface, min: 3 },
+    { name: 'Accent text on deepest tint', fg: theme.accentText, bg: [theme.tintSupporting, theme.tintAccent, theme.tintSecondary].reduce((a, b) => (luminance(b) < luminance(a) ? b : a)), min: 4.5 },
+    { name: 'Text on supporting tint', fg: theme.ink, bg: theme.tintSupporting, min: 4.5 },
+    { name: 'Text on accent tint', fg: theme.ink, bg: theme.tintAccent, min: 4.5 },
+    { name: 'Text on secondary tint', fg: theme.ink, bg: theme.tintSecondary, min: 4.5 },
+    { name: 'Muted text on supporting tint', fg: theme.muted, bg: theme.tintSupporting, min: 4.5 },
+    { name: 'Muted text on accent tint', fg: theme.muted, bg: theme.tintAccent, min: 4.5 },
+    { name: 'Muted text on secondary tint', fg: theme.muted, bg: theme.tintSecondary, min: 4.5 },
+    { name: 'Text on page header', fg: theme.ink, bg: theme.headerFill, min: 4.5 },
+    { name: 'Text on secondary label', fg: theme.onLabelSecondary, bg: theme.labelSecondary, min: 4.5 },
     { name: 'Focus ring', fg: theme.focus, bg: theme.surface, min: 3 },
     { name: 'Good status text', fg: theme.good, bg: theme.surface, min: 4.5 },
     { name: 'Warning status text', fg: theme.warn, bg: theme.surface, min: 4.5 },
@@ -133,6 +183,12 @@ export function themeToCssVars(theme: Theme): Record<string, string> {
     '--secondary': theme.secondary,
     '--accent-ui': theme.accentUi,
     '--supporting': theme.supporting,
+    '--tint-sp': theme.tintSupporting,
+    '--tint-a': theme.tintAccent,
+    '--tint-s': theme.tintSecondary,
+    '--header-fill': theme.headerFill,
+    '--label-s': theme.labelSecondary,
+    '--on-label-s': theme.onLabelSecondary,
     '--focus': theme.focus,
     '--good': theme.good,
     '--warn': theme.warn,

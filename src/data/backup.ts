@@ -1,6 +1,7 @@
 import { CATEGORIES, MODES, type AppState } from '../domain/types';
 import { isDayKey } from '../domain/time';
 import { PALETTES } from '../domain/palettes';
+import { normalizeState } from '../domain/state';
 
 export const BACKUP_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -51,6 +52,41 @@ export function validateState(x: unknown): string | null {
     for (const k of Object.keys(x[rec] as Plain)) if (!isDayKey(k)) return `The ${rec} data has an invalid date.`;
   }
   if (!isObj(x.finance)) return 'Finance data is missing.';
+  // Planner collections are optional (older backups lack them) but must be well formed when present.
+  for (const key of ['blocks', 'routines', 'checklist', 'journal', 'habits'] as const) {
+    if (x[key] !== undefined && !Array.isArray(x[key])) return `The ${key} list is malformed.`;
+  }
+  for (const j of (x.journal as unknown[] | undefined) ?? []) {
+    if (!isObj(j) || !isStr(j.id) || !isDayKey(j.day) || !isStr(j.text)) return 'A journal entry is malformed.';
+  }
+  for (const b of (x.blocks as unknown[] | undefined) ?? []) {
+    if (!isObj(b) || !isStr(b.id) || !isDayKey(b.day) || typeof b.startMin !== 'number' || typeof b.durMin !== 'number') return 'A time block is malformed.';
+  }
+  for (const c of (x.checklist as unknown[] | undefined) ?? []) {
+    if (!isObj(c) || !isStr(c.id) || !isDayKey(c.day) || !isStr(c.title)) return 'A checklist item is malformed.';
+  }
+  if (x.pageNotes !== undefined && !isObj(x.pageNotes)) return 'Page notes are malformed.';
+  if (x.ink !== undefined) {
+    if (!isObj(x.ink)) return 'Handwriting data is malformed.';
+    let points = 0;
+    for (const v of Object.values(x.ink as Plain)) {
+      if (!isObj(v) || !Array.isArray(v.strokes)) return 'Handwriting data is malformed.';
+      for (const st of v.strokes as unknown[]) {
+        if (!isObj(st) || !['ink', 'secondary', 'accent'].includes(st.c as string) || ![1, 2, 3].includes(st.w as number)) return 'Handwriting data is malformed.';
+        const pts = st.p;
+        if (!Array.isArray(pts) || pts.length % 2 !== 0 || !pts.every((n) => typeof n === 'number' && Number.isFinite(n))) return 'Handwriting data is malformed.';
+        points += pts.length / 2;
+      }
+    }
+    if (points > 150000) return 'Handwriting data is too large.';
+  }
+  for (const rec of ['dayPages', 'habitLog'] as const) {
+    if (x[rec] !== undefined) {
+      if (!isObj(x[rec])) return `The ${rec} data is malformed.`;
+      for (const k of Object.keys(x[rec] as Plain)) if (!isDayKey(k)) return `The ${rec} data has an invalid date.`;
+    }
+  }
+  if (x.academy !== undefined && (!isObj(x.academy) || !isObj((x.academy as Plain).lessons))) return 'Academy progress is malformed.';
   return null;
 }
 
@@ -68,5 +104,5 @@ export function parseBackup(text: string): ParseResult {
   if (!isObj(parsed) || parsed.app !== 'project-her') return { ok: false, error: 'This is not a Project HER backup file.' };
   const err = validateState(parsed.data);
   if (err) return { ok: false, error: err };
-  return { ok: true, state: parsed.data as AppState };
+  return { ok: true, state: normalizeState(parsed.data as AppState) };
 }

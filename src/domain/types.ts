@@ -16,6 +16,10 @@ export type PaletteId =
   | 'black-excellence'
   | 'sapphire-society';
 
+/** Page background. 'palette' (the palette's cream Canvas) is no longer offered or the default; it stays only so the contrast report can still check the official Canvas colors. */
+export type Appearance = 'palette' | 'white' | 'dark' | 'device';
+export const APPEARANCES: Appearance[] = ['white', 'dark', 'device'];
+
 export interface CustomColors {
   accent?: string;
   background?: string;
@@ -34,6 +38,11 @@ export interface Settings {
   urgentWindowDays: number;
   weights: Record<Category, number>;
   financeEnabled: boolean;
+  /** 0 = Sunday, 1 = Monday. Which day a planner week starts on. */
+  weekStartsOn: 0 | 1;
+  appearance: Appearance;
+  /** Show typed planner text in the handwriting-style font. Off uses the plain font. */
+  handwritingFont: boolean;
   lastRolloverDay: DayKey | null;
 }
 
@@ -131,6 +140,95 @@ export interface Note {
   taskId: string | null;
 }
 
+/** A block on a dated daily page, e.g. 9:00 to 10:00 "Focus block". Times are minutes after local midnight. */
+export interface PlanBlock {
+  id: string;
+  day: DayKey;
+  startMin: number;
+  durMin: number;
+  title: string;
+  /** What it was made from, so the page can show a check mark for a task. */
+  taskId: string | null;
+  routineId: string | null;
+  done: boolean;
+}
+
+export interface RoutineStep {
+  id: string;
+  title: string;
+}
+
+/** A reusable routine (for example "Morning reset"). Applying it to a day adds its steps as checklist items. */
+export interface Routine {
+  id: string;
+  title: string;
+  steps: RoutineStep[];
+}
+
+/** A checklist line on a dated daily page. */
+export interface ChecklistItem {
+  id: string;
+  day: DayKey;
+  title: string;
+  done: boolean;
+  routineId: string | null;
+  stepId: string | null;
+}
+
+export interface JournalEntry {
+  id: string;
+  day: DayKey;
+  promptId: string | null;
+  text: string;
+  createdTs: number;
+  updatedTs: number;
+}
+
+export interface LessonProgress {
+  /** 'skipped' = mastered by the placement check; 'mastered' = passed the quiz; 'learning' = needs the lesson. */
+  status: 'learning' | 'skipped' | 'mastered';
+  bestPercent: number | null;
+  attempts: number;
+}
+
+export interface AcademyState {
+  placement: { answers: Record<string, number>; takenTs: number } | null;
+  lessons: Record<string, LessonProgress>;
+}
+
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
+export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
+
+/** The extras on a dated daily page that are not tasks, events or blocks. All optional, all tap-first. */
+export interface DayPage {
+  /** Ids of self-care items checked off (see SELF_CARE in planner.ts). */
+  selfCare: string[];
+  meals: Record<MealSlot, string>;
+  gratitude: string[];
+  win: string;
+  tomorrow: string[];
+  word: string;
+}
+
+export interface Habit {
+  id: string;
+  title: string;
+}
+
+export type InkColor = 'ink' | 'secondary' | 'accent';
+
+/** One pen stroke. Points are flat [x, y, x, y ...] in page units: x runs 0 to 1000 across the page, y uses the same scale. */
+export interface Stroke {
+  c: InkColor;
+  /** 1 fine, 2 medium, 3 bold. No pressure: a plain stylus reports none. */
+  w: 1 | 2 | 3;
+  p: number[];
+}
+
+export interface InkPage {
+  strokes: Stroke[];
+}
+
 export interface AuditEntry {
   id: string;
   ts: number;
@@ -154,5 +252,18 @@ export interface AppState {
   wellness: Record<DayKey, WellnessLog>;
   checkins: Record<DayKey, CheckIn>;
   notes: Note[];
+  blocks: PlanBlock[];
+  routines: Routine[];
+  checklist: ChecklistItem[];
+  journal: JournalEntry[];
+  academy: AcademyState;
+  dayPages: Record<DayKey, DayPage>;
+  habits: Habit[];
+  /** Habit ids done on each day. */
+  habitLog: Record<DayKey, string[]>;
+  /** Typed notes on lined pages. Keys: `m:YYYY-MM`, `w:<first day of week>`, `d:<day>`, `focus:<first day of week>`. */
+  pageNotes: Record<string, string>;
+  /** Handwriting, by page key (same keys as pageNotes, plus `j:<journal entry id>`). Kept on this device and in backups; not synced yet. */
+  ink: Record<string, InkPage>;
   audit: AuditEntry[];
 }

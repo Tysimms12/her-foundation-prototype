@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { StorageAdapter, PersistenceStatus } from '../data/storage';
 import { requestPersistence } from '../data/storage';
-import { currentDay } from '../domain/state';
+import { currentDay, normalizeState } from '../domain/state';
 import { openDay } from '../domain/rollover';
 import { seedState } from '../domain/fixtures';
 import { resolveTheme, themeToCssVars, type Theme } from '../domain/theme';
 import type { AppState } from '../domain/types';
 import type { DayKey } from '../domain/time';
+import type { SupabaseClient } from '../sync/supabase';
+import { useSync, type SyncApi } from './useSync';
 
 export type SaveStatus = 'loading' | 'saved' | 'saving' | 'error';
 
@@ -25,6 +27,7 @@ export interface Store {
   announce: (message: string) => void;
   message: string;
   uid: (prefix: string) => string;
+  sync: SyncApi;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -36,7 +39,7 @@ export function useStore(): Store {
 
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-export function StoreProvider({ adapter, now, zone, children }: { adapter: StorageAdapter; now: () => number; zone?: string; children: ReactNode }) {
+export function StoreProvider({ adapter, now, zone, sync: syncClient = null, children }: { adapter: StorageAdapter; now: () => number; zone?: string; sync?: SupabaseClient | null; children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [nowTs, setNowTs] = useState(() => now());
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('loading');
@@ -46,6 +49,8 @@ export function StoreProvider({ adapter, now, zone, children }: { adapter: Stora
   const chain = useRef<Promise<void>>(Promise.resolve());
   const nowRef = useRef(now);
   nowRef.current = now;
+  const stateRef = useRef<AppState | null>(null);
+  stateRef.current = state;
 
   // Load once. A first run gets clearly labelled fictional sample data.
   useEffect(() => {
@@ -59,7 +64,7 @@ export function StoreProvider({ adapter, now, zone, children }: { adapter: Stora
       }
       const t = nowRef.current();
       const base = loaded ?? seedState(currentDay({ settings: { timeZone: zone ?? localZone(), dayBoundaryMinutes: 240 } } as AppState, t), zone ?? localZone());
-      const opened = openDay(base, currentDay(base, t), t);
+      const opened = openDay(normalizeState(base), currentDay(base, t), t);
       if (live) {
         setNowTs(t);
         setState(opened);
@@ -126,7 +131,24 @@ export function StoreProvider({ adapter, now, zone, children }: { adapter: Stora
   const announce = useCallback((m: string) => setMessage(m), []);
   const uid = useCallback((prefix: string) => `${prefix}${now().toString(36)}${(counter.current++).toString(36)}`, [now]);
 
-  const theme = useMemo(() => resolveTheme(state?.settings.paletteId ?? 'melanin-luxe', state?.settings.custom ?? null), [state?.settings.paletteId, state?.settings.custom]);
+  const applyMerged = useCallback((s: AppState) => {
+    stateRef.current = s;
+    setState(s);
+  }, []);
+  const sync = useSync({ client: syncClient, adapter, ready: !!state, state, stateRef, applyMerged });
+
+  const [deviceDark, setDeviceDark] = useState(() => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : false));
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const q = matchMedia('(prefers-color-scheme: dark)');
+    const on = () => setDeviceDark(q.matches);
+    q.addEventListener?.('change', on);
+    return () => q.removeEventListener?.('change', on);
+  }, []);
+  const theme = useMemo(
+    () => resolveTheme(state?.settings.paletteId ?? 'melanin-luxe', state?.settings.custom ?? null, state?.settings.appearance ?? 'palette', deviceDark),
+    [state?.settings.paletteId, state?.settings.custom, state?.settings.appearance, deviceDark],
+  );
 
   useEffect(() => {
     const css = themeToCssVars(theme);
@@ -137,6 +159,6 @@ export function StoreProvider({ adapter, now, zone, children }: { adapter: Stora
 
   if (!state) return <p role="status" className="boot">Opening your day…</p>;
 
-  const store: Store = { state, today, nowTs, theme, saveStatus, persistence, adapterName: adapter.name, update, replace, resetDemo, announce, message, uid };
+  const store: Store = { state, today, nowTs, theme, saveStatus, persistence, adapterName: adapter.name, update, replace, resetDemo, announce, message, uid, sync };
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

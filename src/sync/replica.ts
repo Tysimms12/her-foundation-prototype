@@ -61,6 +61,14 @@ export function docsEqual(a: SyncDoc, b: SyncDoc): boolean {
   return (a.deleted === null && b.deleted === null) || (!!a.deleted && !!b.deleted && compareHLC(a.deleted, b.deleted) === 0);
 }
 
+export interface ReplicaSnapshot {
+  node: string;
+  cursor: number;
+  docs: SyncDoc[];
+  base: [DocKey, Record<string, HLC>][];
+  dirty: DocKey[];
+}
+
 export class Replica {
   readonly clock: Clock;
   private docs = new Map<DocKey, SyncDoc>();
@@ -149,6 +157,24 @@ export class Replica {
     }
     this.conflicts.push(...found);
     return found;
+  }
+
+  /** Plain data that can be stored on the device and restored after the app closes. */
+  snapshot(): ReplicaSnapshot {
+    return { node: this.node, cursor: this.cursor, docs: structuredClone([...this.docs.values()]), base: structuredClone([...this.base]), dirty: [...this.dirty] };
+  }
+
+  static restore(s: ReplicaSnapshot, physical?: () => number): Replica {
+    const r = new Replica(s.node, physical);
+    r.cursor = s.cursor;
+    for (const d of s.docs) {
+      r.docs.set(keyOf(d.collection, d.id), structuredClone(d));
+      for (const f of Object.values(d.fields)) r.clock.observe(f.t);
+      if (d.deleted) r.clock.observe(d.deleted);
+    }
+    r.base = new Map(structuredClone(s.base));
+    r.dirty = new Set(s.dirty);
+    return r;
   }
 
   markSynced(keys: DocKey[]): void {

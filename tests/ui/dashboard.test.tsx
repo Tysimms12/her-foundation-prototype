@@ -9,8 +9,8 @@ describe('dashboard', () => {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent!.replace(/[^A-Za-z]/g, ''))).toEqual(['Today', 'Plan', 'Money', 'Care', 'More']);
-    expect(within(nav).getByRole('button', { name: /Today/ })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent!.replace(/[^A-Za-z]/g, ''))).toEqual(['Home', 'Month', 'Week', 'Day', 'Journal', 'Academy', 'Tasks', 'Money', 'Care', 'More']);
+    expect(within(nav).getByRole('button', { name: /Home/ })).toHaveAttribute('aria-current', 'page');
   });
 
   it('labels the data as sample data', async () => {

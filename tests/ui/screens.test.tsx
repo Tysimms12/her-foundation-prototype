@@ -67,7 +67,7 @@ describe('plan, money and care screens', () => {
   it('adds a task for tomorrow and moves a task with a postponement count', async () => {
     const user = userEvent.setup();
     const { adapter } = await boot();
-    await goto(user, 'Plan');
+    await goto(user, 'Tasks');
     await user.type(screen.getByLabelText('Task'), 'Sample errand');
     await user.click(screen.getByRole('radio', { name: 'Tomorrow' }));
     await user.click(screen.getByRole('button', { name: 'Add task' }));
@@ -111,7 +111,7 @@ describe('plan, money and care screens', () => {
     const { adapter } = await boot();
     await goto(user, 'More');
     await user.click(screen.getByRole('checkbox', { name: 'Show money tracking' }));
-    await goto(user, 'Today');
+    await goto(user, 'Home');
     expect(card('Money snapshot').getByText(/turned off/)).toBeInTheDocument();
     expect((await adapter.load())!.bills).toHaveLength(4);
   });
@@ -153,7 +153,7 @@ describe('screen-reader semantics', () => {
   it('has one h1, landmarks, a skip link, and a name on every control on every screen', async () => {
     const user = userEvent.setup();
     await boot();
-    for (const tab of ['Today', 'Plan', 'Money', 'Care', 'More']) {
+    for (const tab of ['Home', 'Month', 'Week', 'Day', 'Journal', 'Academy', 'Tasks', 'Money', 'Care', 'More']) {
       await goto(user, tab);
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
       expect(screen.getByRole('main')).toBeInTheDocument();

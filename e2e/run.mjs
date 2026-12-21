@@ -10,7 +10,7 @@ const record = (name, pass, detail = '') => {
   results.push({ name, pass, detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  :: ' + detail : ''}`);
 };
-const TABS = ['Today', 'Plan', 'Money', 'Care', 'More'];
+const TABS = ['Home', 'Month', 'Week', 'Day', 'Journal', 'Academy', 'Tasks', 'Money', 'Care', 'More'];
 
 async function layoutProblems(page) {
   return page.evaluate(() => {
@@ -20,6 +20,13 @@ async function layoutProblems(page) {
     for (const el of document.querySelectorAll('main *, header *, nav *')) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
+      // Strips that are meant to scroll sideways (section tabs, month tabs, day strip, habit grid) are fine.
+      let scrolls = false;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const ox = getComputedStyle(a).overflowX;
+        if ((ox === 'auto' || ox === 'scroll') && a.scrollWidth > a.clientWidth) { scrolls = true; break; }
+      }
+      if (scrolls) continue;
       if (r.right > vw + 1 || r.left < -1) { out.push(`${el.tagName}.${el.className} outside screen: ${(el.textContent || '').slice(0, 30)}`); if (out.length > 5) break; }
     }
     return out;
@@ -77,14 +84,15 @@ try {
       if (ax.incomplete.length) console.log(`      note: axe could not decide on ${label}: ${ax.incomplete.map((v) => `${v.id}(${v.count})`).join(', ')}`);
     }
     // bottom nav does not hide content: last card can scroll above the nav
-    await goTab(page, 'Today');
+    await goTab(page, 'Home');
     const clear = await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
-      const nav = document.querySelector('nav.bottom').getBoundingClientRect();
+      const nav = document.querySelector('nav.tabs').getBoundingClientRect();
       const last = [...document.querySelectorAll('main .card')].pop().getBoundingClientRect();
-      return last.bottom <= nav.top + 1;
+      // Phone: the section tabs are a strip along the bottom. Tablet: they run down the right edge, so content must stop left of them.
+      return nav.width > window.innerWidth * 0.6 ? last.bottom <= nav.top + 1 : last.right <= nav.left + 1;
     });
-    record(`last card clears the bottom navigation: ${device}`, clear);
+    record(`last card clears the section tabs: ${device}`, clear);
     record(`no browser errors: ${device}`, errors.length === 0, errors.slice(0, 2).join(' | '));
     await ctx.close();
   }
@@ -98,12 +106,12 @@ try {
       const lp = await layoutProblems(page);
       record(`large text ${pct}%: ${device} / ${tab}`, lp.length === 0, lp.join('; '));
     }
-    await goTab(page, 'Today');
+    await goTab(page, 'Home');
     const navOk = await page.evaluate(() => {
-      const nav = document.querySelector('nav.bottom').getBoundingClientRect();
-      return nav.height < window.innerHeight * 0.45;
+      const nav = document.querySelector('nav.tabs').getBoundingClientRect();
+      return nav.width > window.innerWidth * 0.6 ? nav.height < window.innerHeight * 0.45 : nav.width < window.innerWidth * 0.4;
     });
-    record(`large text ${pct}%: bottom nav leaves room for content: ${device}`, navOk);
+    record(`large text ${pct}%: section tabs leave room for content: ${device}`, navOk);
     await ctx.close();
   }
 
@@ -115,12 +123,18 @@ try {
     for (const name of names) {
       await goTab(page, 'More');
       await page.locator('label.swatch', { hasText: name }).click({ timeout: 8000 });
-      for (const tab of ['More', 'Today']) {
-        await goTab(page, tab);
-        const ax = await axeRun(page);
-        const contrast = ax.violations.filter((v) => v.id === 'color-contrast');
-        record(`rendered contrast, palette ${name} / ${tab}`, contrast.length === 0, contrast.map((v) => v.sample).join(' | '));
+      for (const look of ['White', 'Dark']) {
+        await goTab(page, 'More');
+        await page.locator('label.chip', { hasText: look }).click({ timeout: 8000 });
+        for (const tab of ['More', 'Home', 'Day', 'Month', 'Journal']) {
+          await goTab(page, tab);
+          const ax = await axeRun(page);
+          const contrast = ax.violations.filter((v) => v.id === 'color-contrast');
+          record(`rendered contrast, ${name} / ${look} / ${tab}`, contrast.length === 0, contrast.map((v) => v.sample).join(' | '));
+        }
       }
+      await goTab(page, 'More');
+      await page.locator('label.chip', { hasText: 'White' }).click({ timeout: 8000 });
     }
     await ctx.close();
   }
@@ -154,6 +168,42 @@ try {
     record('mode choice survives reload', await page.getByRole('radio', { name: 'Recovery' }).isChecked());
     const persisted = await page.evaluate(async () => ({ persisted: navigator.storage?.persisted ? await navigator.storage.persisted() : 'n/a' }));
     console.log(`      note: storage.persisted() in Chrome = ${persisted.persisted} (Safari behavior is untested)`);
+    await ctx.setOffline(false);
+    await ctx.close();
+  }
+
+  // 4a. Handwriting: any pointer (a generic stylus looks like a finger) draws in Write mode and the ink survives reload and offline.
+  {
+    const ctx = await browser.newContext({ ...DEVICES['ipad-portrait'], locale: 'en-US', timezoneId: TZ, serviceWorkers: 'allow' });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}?tz=${TZ}&now=${encodeURIComponent('2027-01-11T14:00:00-05:00')}`);
+    await page.getByRole('main').waitFor();
+    await goTab(page, 'Month');
+    await page.getByRole('radio', { name: 'Write' }).first().check({ force: true });
+    const canvas = page.locator('canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    // Touch-style pointer drag (what the generic stylus produces).
+    const cdp = await ctx.newCDPSession(page);
+    const pts = [[0.2, 0.3], [0.3, 0.35], [0.4, 0.3], [0.5, 0.4], [0.6, 0.35]].map(([x, y]) => ({ x: box.x + box.width * x, y: box.y + box.height * y }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
+    for (const q of pts.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [q] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(500);
+    const hasInk = async () => {
+      await goTab(page, 'Month');
+      await page.getByRole('radio', { name: 'Write' }).first().check({ force: true });
+      return page.getByRole('button', { name: 'Undo' }).first().isEnabled();
+    };
+    record('handwriting: a touch-style drag in Write mode makes a stroke (Undo becomes available)', await page.getByRole('button', { name: 'Undo' }).first().isEnabled());
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await page.reload();
+    await page.getByRole('main').waitFor();
+    record('handwriting: ink is still there after a reload', await hasInk());
+    await ctx.setOffline(true);
+    await page.reload();
+    await page.getByRole('main').waitFor();
+    record('handwriting: ink is still there after an offline reload', await hasInk());
     await ctx.setOffline(false);
     await ctx.close();
   }

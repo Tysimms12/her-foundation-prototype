@@ -2,17 +2,58 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Card } from './bits';
 import { useStore } from './store';
 import { PALETTES, tokensOf } from '../domain/palettes';
-import { resetTheme, setCustomColors, setDayBoundary, setFinanceEnabled, setLifePath, setMode, setPalette } from '../domain/settings';
+import { resetTheme, setAppearance, setCustomColors, setDayBoundary, setFinanceEnabled, setLifePath, setMode, setPalette } from '../domain/settings';
 import { contrastRatio, isHex } from '../domain/contrast';
 import { explainAdjustments, resolveTheme, themeChecks, themeToCssVars, validateCustom } from '../domain/theme';
 import { exportBackup, parseBackup, BACKUP_MAX_BYTES } from '../data/backup';
 import { hhmmToMinutes, minutesToHHMM } from '../domain/time';
 import { modeOn } from '../domain/state';
-import { MODES } from '../domain/types';
+import { APPEARANCES, MODES, type Appearance } from '../domain/types';
 import { PANEL_PLANS } from '../domain/modes';
 
+function SyncPanel() {
+  const { sync } = useStore();
+  const [mail, setMail] = useState('');
+  const [pw, setPw] = useState('');
+  const [step, setStep] = useState<'' | 'delete'>('');
+  if (!sync.configured) return null;
+  return (
+    <Card id="sync" title="Sync test (sample data)">
+      <p className="hint">Keeps sample data the same on your devices. Sample data only: do not enter real information here yet.</p>
+      {sync.signedIn ? (
+        <>
+          <ul className="list plain">
+            <li>Signed in as {sync.email}.</li>
+            <li data-testid="sync-pending">Waiting to upload: {sync.pending} change(s).</li>
+            <li>Last synced: {sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleTimeString() : 'not yet'}.</li>
+            {sync.conflicts > 0 && <li>Edits made on two devices at once: {sync.conflicts}. The newest edit was kept.</li>}
+          </ul>
+          <p className="row">
+            <button type="button" className="btn primary" disabled={sync.busy} onClick={() => void sync.syncNow()}>Sync now</button>
+            <button type="button" className="btn" disabled={sync.busy} onClick={() => void sync.signOut()}>Sign out</button>
+          </p>
+          {step === 'delete' ? (
+            <p className="row">
+              <span className="grow">Delete the cloud copy? Data on this device stays.</span>
+              <button type="button" className="btn primary" disabled={sync.busy} onClick={() => { void sync.deleteCloudData(); setStep(''); }}>Yes, delete cloud copy</button>
+              <button type="button" className="btn" onClick={() => setStep('')}>Cancel</button>
+            </p>
+          ) : <button type="button" className="btn" onClick={() => setStep('delete')}>Delete my cloud copy</button>}
+        </>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); void sync.signIn(mail, pw).then((ok) => ok && setPw('')); }}>
+          <label className="field"><span>Email</span><input type="email" autoComplete="username" value={mail} onChange={(e) => setMail(e.target.value)} /></label>
+          <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <button type="submit" className="btn primary" disabled={sync.busy || !mail || !pw}>Sign in</button>
+        </form>
+      )}
+      {sync.message && <p role="status" data-testid="sync-message">{sync.message}</p>}
+    </Card>
+  );
+}
+
 export function More() {
-  const { state, today, theme, update, replace, resetDemo, announce, saveStatus, persistence, adapterName, nowTs } = useStore();
+  const { state, today, theme, update, replace, resetDemo, announce, saveStatus, persistence, adapterName, nowTs, sync } = useStore();
   const [accent, setAccent] = useState(state.settings.custom?.accent ?? '');
   const [bg, setBg] = useState(state.settings.custom?.background ?? '');
   const [customError, setCustomError] = useState('');
@@ -37,8 +78,9 @@ export function More() {
   const draft = { ...(isHex(accent) ? { accent } : {}), ...(isHex(bg) ? { background: bg } : {}) };
   const draftOk = validateCustom(draft).ok;
   const previewCustom = draftOk && Object.keys(draft).length ? draft : state.settings.custom;
-  const previewTheme = resolveTheme(state.settings.paletteId, previewCustom);
+  const previewTheme = resolveTheme(state.settings.paletteId, previewCustom, state.settings.appearance, theme.dark);
   const adjustments = explainAdjustments(state.settings.paletteId, previewCustom);
+  const APPEARANCE_LABELS: Record<Appearance, string> = { palette: 'Cream', white: 'White', dark: 'Dark', device: 'Match my device' };
   const worst = themeChecks(theme).map((c) => ({ ...c, ratio: contrastRatio(c.fg, c.bg) })).sort((a, b) => a.ratio - b.ratio)[0];
 
   const download = () => {
@@ -87,6 +129,18 @@ export function More() {
             </label>
           ))}
         </fieldset>
+        <fieldset className="scale">
+          <legend>Page background</legend>
+          <div className="scale-row">
+            {APPEARANCES.map((a) => (
+              <label key={a} className={state.settings.appearance === a ? 'chip on' : 'chip'}>
+                <input type="radio" name="appearance" checked={state.settings.appearance === a} onChange={() => { update((s, c) => setAppearance(s, a, c.nowTs)); announce(`${APPEARANCE_LABELS[a]} background applied`); }} />
+                <span>{APPEARANCE_LABELS[a]}</span>
+              </label>
+            ))}
+          </div>
+          <p className="hint">White is the default. Dark keeps your palette colors on cards and buttons. A custom background color below overrides this.</p>
+        </fieldset>
         <details open={!!(accent || bg || state.settings.custom)}>
           <summary>Custom colors (optional)</summary>
           <label className="field"><span>Accent, six-digit hex</span><input type="text" value={accent} placeholder="#B89B5E" onChange={(e) => { setAccent(e.target.value); setCustomError(''); setSuggestion(null); }} autoCapitalize="characters" spellCheck={false} /></label>
@@ -133,6 +187,13 @@ export function More() {
           </select>
         </label>
         <p className="hint">Chosen by you. No birthdate is stored, and it has no effect on colors.</p>
+        <label className="field inline"><span>Week starts on</span>
+          <select value={state.settings.weekStartsOn} onChange={(e) => update((s) => ({ ...s, settings: { ...s.settings, weekStartsOn: e.target.value === '0' ? 0 : 1 } }))}>
+            <option value="1">Monday</option>
+            <option value="0">Sunday</option>
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={state.settings.handwritingFont} onChange={(e) => update((s) => ({ ...s, settings: { ...s.settings, handwritingFont: e.target.checked } }))} /><span>Handwriting-style font for typed planner text</span></label>
         <label className="check"><input type="checkbox" checked={state.settings.financeEnabled} onChange={(e) => update((s, c) => setFinanceEnabled(s, e.target.checked, c.nowTs))} /><span>Show money tracking</span></label>
       </Card>
 
@@ -143,13 +204,15 @@ export function More() {
         {importMsg && <p role="status">{importMsg}</p>}
       </Card>
 
+      <SyncPanel />
+
       <Card id="status" title="About this prototype">
         <ul className="list plain">
           <li>Data: fictional sample data only.</li>
           <li>Storage: {adapterName === 'indexeddb' ? 'this browser (IndexedDB)' : adapterName}. Status: {saveStatus}. Protected from cleanup: {persistence}.</li>
           <li data-testid="storage-usage">Space: {usage}. The app is small, but a device that is nearly full may clear browser data. Download a backup regularly.</li>
-          <li>Sync between devices: not built. Tested only with a mock server in automated tests.</li>
-          <li>Accounts and sign-in: none.</li>
+          <li>{sync.configured ? `Sync between devices: test build, ${sync.signedIn ? 'signed in' : 'not signed in'}. Sample data only.` : 'Sync between devices: not turned on in this build.'}</li>
+          <li>Accounts and sign-in: {sync.configured ? 'test sign-in only, no public sign-up.' : 'none.'}</li>
           <li>Encrypted journal: not available in this prototype.</li>
         </ul>
         {confirm === 'demo' ? (
