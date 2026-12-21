@@ -219,6 +219,10 @@ export type InkColor = 'ink' | 'secondary' | 'accent';
 
 /** One pen stroke. Points are flat [x, y, x, y ...] in page units: x runs 0 to 1000 across the page, y uses the same scale. */
 export interface Stroke {
+  /** Unique across devices, so handwriting can sync stroke by stroke and merge without losing either device's ink. */
+  id: string;
+  /** Creation time in ms (or an old-order index). Strokes draw in this order; ties break on id. */
+  o: number;
   c: InkColor;
   /** 1 fine, 2 medium, 3 bold. No pressure: a plain stylus reports none. */
   w: 1 | 2 | 3;

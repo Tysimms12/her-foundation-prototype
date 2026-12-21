@@ -3,6 +3,8 @@ import type { AppState, InkColor, InkPage, Stroke } from './types';
 /** Largest handwriting kept for one page, in points, and across the whole planner. Protects a nearly full device. */
 export const INK_PAGE_MAX_POINTS = 20000;
 export const INK_TOTAL_MAX_POINTS = 150000;
+/** A stroke longer than this is stored as several linked strokes so every synced row stays small. */
+export const INK_STROKE_MAX_POINTS = 600;
 export const INK_WIDTHS = [1, 2, 3] as const;
 
 const round = (n: number) => Math.round(n);
@@ -21,18 +23,58 @@ export function simplify(points: number[], minStep = 2): number[] {
 }
 
 export const pointCount = (page: InkPage | undefined): number => (page ? page.strokes.reduce((n, s) => n + s.p.length / 2, 0) : 0);
+export const strokePoints = (strokes: Stroke[]): number => strokes.reduce((n, s) => n + s.p.length / 2, 0);
 export const totalPoints = (state: AppState): number => Object.values(state.ink).reduce((n, p) => n + pointCount(p), 0);
+
+/** A new, simplified stroke (or several, if it is very long). Ids are random so two devices never collide. */
+export function makeStrokes(c: InkColor, w: 1 | 2 | 3, points: number[], nowTs: number, rand: () => number = Math.random): Stroke[] {
+  const p = simplify(points);
+  if (p.length < 2) return [];
+  const base = `${nowTs.toString(36)}${Math.floor(rand() * 36 ** 4).toString(36).padStart(4, '0')}`;
+  const max = INK_STROKE_MAX_POINTS * 2;
+  if (p.length <= max) return [{ id: base, o: nowTs, c, w, p }];
+  const out: Stroke[] = [];
+  for (let i = 0, n = 0; i < p.length - 2; i += max - 2, n++) {
+    out.push({ id: `${base}-${n}`, o: nowTs + n / 1000, c, w, p: p.slice(i, Math.min(p.length, i + max)) });
+  }
+  return out;
+}
+
+/** Drawing order: oldest first, ties by id, so every device paints the same page the same way. */
+export const sortStrokes = (strokes: Stroke[]): Stroke[] => [...strokes].sort((a, b) => a.o - b.o || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+/** Old saved ink had no ids. Give each stroke a stable id from where it sits so both a restore and a second device agree. */
+export function normalizeInk(ink: Record<string, InkPage>): Record<string, InkPage> {
+  const out: Record<string, InkPage> = {};
+  for (const [key, page] of Object.entries(ink ?? {})) {
+    out[key] = { strokes: page.strokes.map((s, i) => ({ ...s, id: s.id ?? `L${i}x${s.p.length}y${s.p[0] ?? 0}_${s.p[1] ?? 0}`, o: typeof s.o === 'number' ? s.o : i })) };
+  }
+  return out;
+}
 
 export type InkResult = { state: AppState; ok: true } | { state: AppState; ok: false; reason: 'page-full' | 'device-full' };
 
-export function addStroke(state: AppState, key: string, stroke: Stroke): InkResult {
-  const p = simplify(stroke.p);
-  if (p.length < 2) return { state, ok: true };
-  const clean: Stroke = { c: stroke.c, w: stroke.w, p };
+/** Would this whole page of strokes fit within the limits? */
+export function inkFits(state: AppState, key: string, strokes: Stroke[]): null | 'page-full' | 'device-full' {
+  const n = strokePoints(strokes);
+  if (n > INK_PAGE_MAX_POINTS) return 'page-full';
+  if (totalPoints(state) - pointCount(state.ink[key]) + n > INK_TOTAL_MAX_POINTS) return 'device-full';
+  return null;
+}
+
+/** Replace a page's strokes in one step (used by the writing surface, which keeps a working copy while you write). */
+export function replaceInk(state: AppState, key: string, strokes: Stroke[]): InkResult {
+  const bad = inkFits(state, key, strokes);
+  if (bad) return { state, ok: false, reason: bad };
+  if (strokes.length === 0) return { state: clearInk(state, key), ok: true };
+  return { state: { ...state, ink: { ...state.ink, [key]: { strokes } } }, ok: true };
+}
+
+export function addStroke(state: AppState, key: string, stroke: Omit<Stroke, 'id' | 'o'> & Partial<Pick<Stroke, 'id' | 'o'>>, nowTs = 0): InkResult {
+  const made = stroke.id ? [{ ...stroke, id: stroke.id, o: stroke.o ?? nowTs, p: simplify(stroke.p) } as Stroke] : makeStrokes(stroke.c, stroke.w, stroke.p, nowTs);
+  if (made.length === 0 || made[0].p.length < 2) return { state, ok: true };
   const page = state.ink[key] ?? { strokes: [] };
-  if (pointCount(page) + p.length / 2 > INK_PAGE_MAX_POINTS) return { state, ok: false, reason: 'page-full' };
-  if (totalPoints(state) + p.length / 2 > INK_TOTAL_MAX_POINTS) return { state, ok: false, reason: 'device-full' };
-  return { state: { ...state, ink: { ...state.ink, [key]: { strokes: [...page.strokes, clean] } } }, ok: true };
+  return replaceInk(state, key, [...page.strokes, ...made]);
 }
 
 export function undoStroke(state: AppState, key: string): AppState {
@@ -50,10 +92,8 @@ export function clearInk(state: AppState, key: string): AppState {
   return { ...state, ink: rest };
 }
 
-/** Eraser: remove every stroke that passes within `radius` page units of the point. */
-export function eraseAt(state: AppState, key: string, x: number, y: number, radius = 14): AppState {
-  const page = state.ink[key];
-  if (!page) return state;
+/** Eraser on a list of strokes: drop every stroke that passes within `radius` page units of the point. Returns the same array if nothing was hit. */
+export function eraseStrokes(strokes: Stroke[], x: number, y: number, radius = 14): Stroke[] {
   const r2 = radius * radius;
   const hit = (s: Stroke) => {
     for (let i = 0; i < s.p.length; i += 2) {
@@ -72,8 +112,15 @@ export function eraseAt(state: AppState, key: string, x: number, y: number, radi
     }
     return false;
   };
-  const strokes = page.strokes.filter((s) => !hit(s));
-  if (strokes.length === page.strokes.length) return state;
+  const kept = strokes.filter((s) => !hit(s));
+  return kept.length === strokes.length ? strokes : kept;
+}
+
+export function eraseAt(state: AppState, key: string, x: number, y: number, radius = 14): AppState {
+  const page = state.ink[key];
+  if (!page) return state;
+  const strokes = eraseStrokes(page.strokes, x, y, radius);
+  if (strokes === page.strokes) return state;
   return strokes.length === 0 ? clearInk(state, key) : { ...state, ink: { ...state.ink, [key]: { strokes } } };
 }
 

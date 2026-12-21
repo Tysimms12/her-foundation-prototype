@@ -71,4 +71,47 @@ describe('Sync test panel', () => {
     await waitFor(() => expect(p.getByText(/Signed in as/)).toBeTruthy());
     expect(view.container.innerHTML).not.toContain('correct horse');
   });
+
+  it('an edit made while a sync is in flight is kept, and uploaded by the next sync', async () => {
+    const fake = new FakeSupabase(KEY);
+    const uid = fake.addUser('owner@example.invalid', 'correct horse');
+    const user = userEvent.setup();
+    bootDevice(fake);
+    const p = within(await screen.findByRole('region', { name: 'Sync test (sample data)' }));
+    await user.type(p.getByLabelText('Email'), 'owner@example.invalid');
+    await user.type(p.getByLabelText('Password'), 'correct horse');
+    await user.click(p.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(p.getByTestId('sync-message').textContent).toMatch(/^Synced/));
+    // Slow every network answer a little so there is a real window between "start" and "merge".
+    const real = fake.fetch;
+    (fake as { fetch: typeof fetch }).fetch = (async (...a: Parameters<typeof fetch>) => {
+      await new Promise((r) => setTimeout(r, 40));
+      return real(...a);
+    }) as typeof fetch;
+    const box = screen.getByRole('checkbox', { name: /Show money tracking/ }) as HTMLInputElement;
+    const before = box.checked;
+    await user.click(p.getByRole('button', { name: 'Sync now' }));
+    await user.click(box); // edit while the sync is running
+    await waitFor(() => expect(p.getByTestId('sync-message').textContent).toMatch(/^Synced/));
+    expect(box.checked).toBe(!before);
+    await user.click(p.getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(p.getByTestId('sync-pending').textContent).toMatch(/: 0 change/));
+    expect(box.checked).toBe(!before);
+    expect(fake.rowsOf(uid).some((r) => r.key === 'settings/settings' && JSON.stringify(r.doc).includes(String(!before)))).toBe(true);
+  });
+
+  it('shows plain details of a failure for troubleshooting, without any key or password', async () => {
+    const fake = new FakeSupabase(KEY);
+    fake.addUser('owner@example.invalid', 'correct horse');
+    const user = userEvent.setup();
+    bootDevice(fake);
+    const p = within(await screen.findByRole('region', { name: 'Sync test (sample data)' }));
+    await user.type(p.getByLabelText('Email'), 'owner@example.invalid');
+    await user.type(p.getByLabelText('Password'), 'zq9-wrong-xx');
+    await user.click(p.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(p.getByText(/Last problem: sign-in -> HTTP/)).toBeTruthy());
+    const shown = p.getByTestId('sync-details').textContent! + p.getByTestId('sync-message').textContent!;
+    expect(shown).not.toContain(KEY);
+    expect(shown).not.toContain('zq9-wrong-xx');
+  });
 });

@@ -1,3 +1,4 @@
+import { normalizeInk } from './ink';
 import { dayKeyOf, type DayKey } from './time';
 import { DEFAULT_PALETTE } from './palettes';
 import type { AppState, Category, Settings } from './types';
@@ -77,7 +78,7 @@ export function normalizeState(x: AppState): AppState {
     habits: loose.habits ?? [],
     habitLog: loose.habitLog ?? {},
     pageNotes: loose.pageNotes ?? {},
-    ink: loose.ink ?? {},
+    ink: normalizeInk(loose.ink ?? {}),
   };
 }
 

@@ -48,6 +48,15 @@ function SyncPanel() {
         </form>
       )}
       {sync.message && <p role="status" data-testid="sync-message">{sync.message}</p>}
+      <details open data-testid="sync-details">
+        <summary>Sync details (for troubleshooting)</summary>
+        <ul className="list plain">
+          <li>App version: {__BUILD_ID__}</li>
+          <li>This device: {sync.deviceId.slice(0, 12)}</li>
+          <li>Last round: sent {sync.lastPushed}, received {sync.lastPulled}.</li>
+          <li>Last problem: {sync.detail || 'none'}</li>
+        </ul>
+      </details>
     </Card>
   );
 }

@@ -12,6 +12,11 @@ export interface SyncApi {
   busy: boolean;
   message: string;
   lastSyncAt: number | null;
+  /** Plain technical detail of the last failure, for the diagnostics line. */
+  detail: string;
+  deviceId: string;
+  lastPulled: number;
+  lastPushed: number;
   pending: number;
   conflicts: number;
   signIn: (email: string, password: string) => Promise<boolean>;
@@ -46,7 +51,7 @@ const FAILURE_TEXT: Record<string, string> = {
 /**
  * Connects the app state to the cloud copy. It keeps a replica of the planner (field stamps, unsent edits, cursor)
  * next to the app data, records every change into it, and syncs on sign-in, on return to the app, when the
- * connection comes back, shortly after edits, and every minute while open.
+ * connection comes back, shortly after edits, and every 15 seconds while open and visible.
  */
 export function useSync(opts: {
   client: SupabaseClient | null;
@@ -58,6 +63,7 @@ export function useSync(opts: {
 }): SyncApi {
   const { client, adapter, ready, state, stateRef, applyMerged } = opts;
   const replicaRef = useRef<Replica | null>(null);
+  const revsRef = useRef<Map<string, number>>(new Map());
   const prevRef = useRef<AppState | null>(null);
   const userRef = useRef<string | null>(null);
   const busyRef = useRef(false);
@@ -68,12 +74,15 @@ export function useSync(opts: {
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [pending, setPending] = useState(0);
   const [conflicts, setConflicts] = useState(0);
+  const [detail, setDetail] = useState('');
+  const [lastPulled, setLastPulled] = useState(0);
+  const [lastPushed, setLastPushed] = useState(0);
   const chain = useRef<Promise<void>>(Promise.resolve());
 
   const persist = useCallback(() => {
     const r = replicaRef.current;
     if (!r || !adapter.saveAux) return;
-    const text = JSON.stringify({ userId: userRef.current, snapshot: r.snapshot() });
+    const text = JSON.stringify({ userId: userRef.current, snapshot: r.snapshot(), revs: [...revsRef.current] });
     chain.current = chain.current.then(() => adapter.saveAux!(AUX, text)).catch(() => undefined);
   }, [adapter]);
 
@@ -93,8 +102,11 @@ export function useSync(opts: {
     try {
       const raw = await adapter.loadAux?.(AUX);
       if (raw) {
-        const saved = JSON.parse(raw) as { userId: string | null; snapshot: ReturnType<Replica['snapshot']> };
-        if (saved.userId === userRef.current) replica = Replica.restore(saved.snapshot);
+        const saved = JSON.parse(raw) as { userId: string | null; snapshot: ReturnType<Replica['snapshot']>; revs?: [string, number][] };
+        if (saved.userId === userRef.current) {
+          replica = Replica.restore(saved.snapshot);
+          revsRef.current = new Map(saved.revs ?? []);
+        }
       }
     } catch {
       replica = null;
@@ -102,6 +114,7 @@ export function useSync(opts: {
     if (replica) prevRef.current = stateFromReplica(stateRef.current, replica);
     else {
       replica = new Replica(deviceId());
+      revsRef.current = new Map();
       prevRef.current = null;
     }
     replicaRef.current = replica;
@@ -118,7 +131,10 @@ export function useSync(opts: {
     setBusy(true);
     try {
       record();
-      const result = await syncWithSupabase(r, client);
+      const result = await syncWithSupabase(r, client, revsRef.current);
+      // Anything typed or drawn while the network call was running must go into the replica BEFORE the merge, or
+      // rebuilding the app data from the replica would silently drop it.
+      record();
       const merged = stateFromReplica(stateRef.current as AppState, r);
       prevRef.current = merged;
       applyMerged(merged);
@@ -126,10 +142,14 @@ export function useSync(opts: {
       setPending(r.pendingCount());
       setConflicts((c) => c + result.conflicts);
       setLastSyncAt(Date.now());
+      setDetail('');
+      setLastPulled(result.pulled);
+      setLastPushed(result.pushed);
       setMessage(`Synced. Sent ${result.pushed}, received ${result.pulled}.${result.conflicts ? ` ${result.conflicts} edit(s) on two devices at once; the newest was kept.` : ''}`);
     } catch (e) {
       const kind = e instanceof SyncError ? e.kind : 'server';
       setMessage(FAILURE_TEXT[kind] ?? FAILURE_TEXT.server);
+      setDetail(e instanceof SyncError ? e.detail || e.message : e instanceof Error ? `unexpected: ${e.message}` : 'unexpected error');
       if (kind === 'signed-out') setSignedIn(false);
       persist();
       setPending(r.pendingCount());
@@ -159,7 +179,8 @@ export function useSync(opts: {
     if (!signedIn) return;
     const go = () => void syncNow();
     const vis = () => document.visibilityState === 'visible' && go();
-    const id = setInterval(go, 60_000);
+    // While the app is open and visible, look for the other device's changes every 15 seconds (a small request).
+    const id = setInterval(() => document.visibilityState === 'visible' && go(), 15_000);
     window.addEventListener('online', go);
     document.addEventListener('visibilitychange', vis);
     return () => {
@@ -177,6 +198,7 @@ export function useSync(opts: {
         await client.signInWithPassword(mail.trim(), password);
       } catch (e) {
         setMessage(e instanceof SyncError && e.kind === 'offline' ? FAILURE_TEXT.offline : e instanceof SyncError ? e.message : FAILURE_TEXT.server);
+        setDetail(e instanceof SyncError ? e.detail || e.message : 'unexpected error');
         setBusy(false);
         return false;
       }
@@ -216,5 +238,5 @@ export function useSync(opts: {
     }
   }, [client, adapter]);
 
-  return { configured: !!client, signedIn, email, busy, message, lastSyncAt, pending, conflicts, signIn, signOut, syncNow, deleteCloudData };
+  return { configured: !!client, signedIn, email, busy, message, lastSyncAt, detail, deviceId: deviceId(), lastPulled, lastPushed, pending, conflicts, signIn, signOut, syncNow, deleteCloudData };
 }

@@ -34,9 +34,21 @@ export class SyncError extends Error {
   constructor(
     readonly kind: SyncFailure,
     message: string,
+    /** Plain technical detail for the diagnostics line (HTTP status, request, the service's own words). Never holds keys or passwords. */
+    readonly detail: string = '',
   ) {
     super(message);
   }
+}
+
+async function describeFailure(label: string, res: Response): Promise<string> {
+  let body = '';
+  try {
+    body = (await res.text()).replace(/\s+/g, ' ').slice(0, 200);
+  } catch {
+    /* no body */
+  }
+  return `${label} -> HTTP ${res.status}${body ? ` ${body}` : ''}`;
 }
 
 type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -84,8 +96,8 @@ export class SupabaseClient {
   private async call(path: string, init: RequestInit): Promise<Response> {
     try {
       return await this.fetchImpl(this.base(path), init);
-    } catch {
-      throw new SyncError('offline', 'No connection to the sync service.');
+    } catch (e) {
+      throw new SyncError('offline', 'No connection to the sync service.', `${init.method ?? 'GET'} ${path.split('?')[0]} -> request did not complete (${e instanceof Error ? e.message : 'unknown'})`);
     }
   }
 
@@ -106,8 +118,8 @@ export class SupabaseClient {
       headers: { apikey: this.cfg.publishableKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
-    if (res.status === 400 || res.status === 401 || res.status === 422) throw new SyncError('denied', 'Email or password was not accepted.');
-    if (!res.ok) throw new SyncError('server', `Sign-in failed (${res.status}).`);
+    if (res.status === 400 || res.status === 401 || res.status === 422) throw new SyncError('denied', 'Email or password was not accepted.', await describeFailure('sign-in', res));
+    if (!res.ok) throw new SyncError('server', `Sign-in failed (${res.status}).`, await describeFailure('sign-in', res));
     const s = this.toSession(await res.json(), email);
     this.save(s);
     return s;
@@ -135,10 +147,11 @@ export class SupabaseClient {
       body: JSON.stringify({ refresh_token: s.refreshToken }),
     });
     if (res.status === 400 || res.status === 401) {
+      const d = await describeFailure('refresh sign-in', res);
       this.save(null);
-      throw new SyncError('signed-out', 'Your sign-in expired. Please sign in again.');
+      throw new SyncError('signed-out', 'Your sign-in expired. Please sign in again.', d);
     }
-    if (!res.ok) throw new SyncError('server', `Could not refresh sign-in (${res.status}).`);
+    if (!res.ok) throw new SyncError('server', `Could not refresh sign-in (${res.status}).`, await describeFailure('refresh sign-in', res));
     const next = this.toSession(await res.json(), s.email);
     this.save({ ...next, userId: next.userId || s.userId });
     return next.accessToken;
@@ -151,14 +164,16 @@ export class SupabaseClient {
       ...rest,
       headers: { apikey: this.cfg.publishableKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
     });
+    const label = `${init.method ?? 'GET'} ${path.split('?')[0]}`;
     if (res.status === 401) {
+      const d = await describeFailure(label, res);
       this.save(null);
-      throw new SyncError('signed-out', 'Your sign-in expired. Please sign in again.');
+      throw new SyncError('signed-out', 'Your sign-in expired. Please sign in again.', d);
     }
-    if (res.status === 403) throw new SyncError('denied', 'The sync service refused this request.');
-    if (res.status === 404) throw new SyncError('server', 'The sync table was not found. The database setup may not have been run.');
-    if (res.status === 429) throw new SyncError('busy', 'Too many requests. Try again in a minute.');
-    if (!res.ok) throw new SyncError('server', `Sync service error (${res.status}).`);
+    if (res.status === 403) throw new SyncError('denied', 'The sync service refused this request.', await describeFailure(label, res));
+    if (res.status === 404) throw new SyncError('server', 'The sync table was not found. The database setup may not have been run.', await describeFailure(label, res));
+    if (res.status === 429) throw new SyncError('busy', 'Too many requests. Try again in a minute.', await describeFailure(label, res));
+    if (!res.ok) throw new SyncError('server', `Sync service error (${res.status}).`, await describeFailure(label, res));
     const text = await res.text();
     return text ? JSON.parse(text) : [];
   }
@@ -196,6 +211,16 @@ export class SupabaseClient {
     return rows[0] ?? null;
   }
 
+  /** Create many rows in one request. Returns the rows that were created; rows that already existed are left out. */
+  async insertRows(items: { key: string; doc: SyncDoc }[]): Promise<Row[]> {
+    if (items.length === 0) return [];
+    return (await this.rest('sync_docs?on_conflict=owner_id,key&select=key,doc,rev,seq', {
+      method: 'POST',
+      prefer: 'return=representation,resolution=ignore-duplicates',
+      body: JSON.stringify(items),
+    })) as Row[];
+  }
+
   /** Update a row only if nobody changed it since `expectedRev`. Returns null when it was changed. */
   async updateRow(key: string, doc: SyncDoc, expectedRev: number): Promise<Row | null> {
     const rows = (await this.rest(`sync_docs?owner_id=eq.${this.userId()}&key=eq.${encodeURIComponent(key)}&rev=eq.${expectedRev}&select=key,doc,rev,seq`, {
@@ -221,27 +246,31 @@ export interface SyncResult {
 
 /** Rows are re-read from a little before the cursor, so a row committed late by another device is not missed. Merging is idempotent. */
 export const PULL_OVERLAP = 50;
+/** New rows per request, and changed rows in flight at once. */
+const BATCH = 100;
+const PARALLEL = 6;
 
 /**
  * One sync round against the cloud table: pull and merge, push what the cloud lacks, one row at a time with a
  * revision check so two devices writing at once cannot overwrite each other (the loser re-reads, merges and retries).
  * If anything fails, local changes stay queued on the device and nothing is lost.
  */
-export async function syncWithSupabase(replica: Replica, client: SupabaseClient): Promise<SyncResult> {
+export async function syncWithSupabase(replica: Replica, client: SupabaseClient, revCache: Map<string, number> = new Map()): Promise<SyncResult> {
   const rows = await client.fetchRows(Math.max(0, replica.cursor - PULL_OVERLAP));
-  const revs = new Map(rows.map((r) => [r.key, r.rev]));
+  const revs = revCache;
+  for (const r of rows) revs.set(r.key, r.rev);
   const conflicts = replica.applyRemote(rows.map((r) => r.doc));
   let maxSeq = rows.reduce((m, r) => Math.max(m, r.seq), replica.cursor);
   const touched = new Set(rows.map((r) => r.key));
   let pushed = 0;
 
-  for (const pending of replica.pendingDocs()) {
+  const pushOne = async (pending: { collection: string; id: string }, skipInsert = false) => {
     const key = keyOf(pending.collection, pending.id);
     let done = false;
     for (let attempt = 0; attempt < 5 && !done; attempt++) {
       const doc = replica.get(pending.collection, pending.id) as SyncDoc;
       const known = revs.get(key);
-      const saved = known === undefined ? await client.insertRow(key, doc) : await client.updateRow(key, doc, known);
+      const saved = known === undefined && !(skipInsert && attempt === 0) ? await client.insertRow(key, doc) : known === undefined ? null : await client.updateRow(key, doc, known);
       if (saved) {
         revs.set(key, saved.rev);
         maxSeq = Math.max(maxSeq, saved.seq);
@@ -262,7 +291,35 @@ export async function syncWithSupabase(replica: Replica, client: SupabaseClient)
       }
     }
     if (!done) throw new SyncError('busy', 'Another device is changing the same data. Try again in a moment.');
+  };
+
+  const pending = replica.pendingDocs();
+  // New rows go up in batches (handwriting is many small rows); changed rows go up a few at a time, each with its revision check.
+  const fresh = pending.filter((d) => !revs.has(keyOf(d.collection, d.id)));
+  const changed = pending.filter((d) => revs.has(keyOf(d.collection, d.id)));
+  const leftovers: typeof pending = [];
+  for (let i = 0; i < fresh.length; i += BATCH) {
+    const chunk = fresh.slice(i, i + BATCH);
+    const made = await client.insertRows(chunk.map((d) => ({ key: keyOf(d.collection, d.id), doc: replica.get(d.collection, d.id) as SyncDoc })));
+    const madeKeys = new Set(made.map((m) => m.key));
+    for (const m of made) {
+      revs.set(m.key, m.rev);
+      maxSeq = Math.max(maxSeq, m.seq);
+      touched.add(m.key);
+      pushed += 1;
+    }
+    for (const d of chunk) if (!madeKeys.has(keyOf(d.collection, d.id))) leftovers.push(d); // already existed: merge the old way
   }
+  const queue = [...changed, ...leftovers];
+  const leftoverSet = new Set(leftovers);
+  let next = 0;
+  const worker = async () => {
+    while (next < queue.length) {
+      const item = queue[next++];
+      await pushOne(item, leftoverSet.has(item));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
 
   replica.markSynced([...touched]);
   replica.cursor = maxSeq;

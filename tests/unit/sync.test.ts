@@ -1,9 +1,9 @@
 import { Replica, mergeDoc, type SyncDoc } from '../../src/sync/replica';
 import { toggleSelfCare, setMeal, setPageNote } from '../../src/domain/planner';
 import { deleteJournalEntry } from '../../src/domain/journal';
-import { addStroke } from '../../src/domain/ink';
+import { addStroke, clearInk, eraseAt } from '../../src/domain/ink';
 import { MockServer, syncOnce, type Network } from '../../src/sync/server';
-import { recordChange, stateFromReplica, docsFromState } from '../../src/sync/docs';
+import { recordChange, stateFromReplica, docsFromState, applyDocsToState } from '../../src/sync/docs';
 import { Clock, compareHLC } from '../../src/sync/hlc';
 import { seedState } from '../../src/domain/fixtures';
 import { openDay } from '../../src/domain/rollover';
@@ -318,6 +318,26 @@ describe('planner pages through sync', () => {
     }
   });
 
+  it('a page one device created, then edited on both devices at once in different fields, keeps both edits', () => {
+    const { ipad, iphone, sync, state } = sync2();
+    const created = toggleSelfCare(state, D, 'hydrate');
+    recordChange(iphone, state, created);
+    sync(iphone, 'iphone'); sync(ipad, 'ipad');
+    const ipadState = stateFromReplica(seedState(D, TZ), ipad);
+    const phoneState = stateFromReplica(seedState(D, TZ), iphone);
+    // Both devices now edit different fields of that page before either syncs.
+    const a = toggleSelfCare(ipadState, D, 'move');
+    const b = setMeal(phoneState, D, 'dinner', 'Pasta');
+    recordChange(ipad, ipadState, a);
+    recordChange(iphone, phoneState, b);
+    for (let i = 0; i < 2; i++) { sync(ipad, 'ipad'); sync(iphone, 'iphone'); }
+    for (const r of [ipad, iphone]) {
+      const page = stateFromReplica(seedState(D, TZ), r).dayPages[D];
+      expect(page.selfCare).toContain('move');
+      expect(page.meals.dinner).toBe('Pasta');
+    }
+  });
+
   it('deleting a journal entry on one device removes it on the other', () => {
     const { ipad, iphone, sync, state } = sync2();
     const id = state.journal[0].id;
@@ -327,17 +347,56 @@ describe('planner pages through sync', () => {
     expect(stateFromReplica(seedState(D, TZ), iphone).journal.some((j) => j.id === id)).toBe(false);
   });
 
-  it('typed page notes sync but handwriting stays on the device (known limitation)', () => {
+  it('typed notes and handwriting both reach the other device', () => {
     const { ipad, iphone, sync, state } = sync2();
     let next = setPageNote(state, 'd:2027-01-11', 'typed note');
-    next = addStroke(next, 'd:2027-01-11', { c: 'ink', w: 2, p: [1, 1, 60, 60, 120, 120] }).state;
+    next = addStroke(next, 'd:2027-01-11', { c: 'ink', w: 2, p: [1, 1, 60, 60, 120, 120] }, 1000).state;
     recordChange(ipad, state, next);
-    expect(docsFromState(next).some((d) => JSON.stringify(d.values).includes('"strokes"'))).toBe(false);
     sync(ipad, 'ipad');
     sync(iphone, 'iphone');
     const copy = stateFromReplica(seedState(D, TZ), iphone);
     expect(copy.pageNotes['d:2027-01-11']).toBe('typed note');
-    expect(copy.ink['d:2027-01-11']).toBeUndefined();
+    expect(copy.ink['d:2027-01-11'].strokes).toHaveLength(1);
+    expect(copy.ink['d:2027-01-11'].strokes[0].p).toEqual(next.ink['d:2027-01-11'].strokes[0].p);
+  });
+
+  it('handwriting written on both devices at the same time, offline, is merged in drawing order', () => {
+    const { ipad, iphone, net, sync, state } = sync2();
+    net.ipad.online = false;
+    net.iphone.online = false;
+    const a = addStroke(state, 'j:x', { c: 'ink', w: 2, p: [10, 10, 80, 80], id: 'a1', o: 2000 }).state;
+    const b = addStroke(state, 'j:x', { c: 'accent', w: 1, p: [200, 200, 260, 260], id: 'b1', o: 1000 }).state;
+    recordChange(ipad, state, a);
+    recordChange(iphone, state, b);
+    expect(() => sync(ipad, 'ipad')).toThrow('offline');
+    net.ipad.online = true;
+    net.iphone.online = true;
+    for (let i = 0; i < 2; i++) { sync(ipad, 'ipad'); sync(iphone, 'iphone'); }
+    for (const r of [ipad, iphone]) {
+      const page = stateFromReplica(seedState(D, TZ), r).ink['j:x'];
+      expect(page.strokes.map((s) => s.id)).toEqual(['b1', 'a1']);
+    }
+  });
+
+  it('erasing, undoing and clearing handwriting remove it on the other device, and unchanged pages are not rebuilt', () => {
+    const { ipad, iphone, sync, state } = sync2();
+    let s1 = addStroke(state, 'w:x', { c: 'ink', w: 2, p: [10, 10, 80, 80], id: 's1', o: 1 }).state;
+    s1 = addStroke(s1, 'w:x', { c: 'ink', w: 2, p: [300, 10, 380, 80], id: 's2', o: 2 }).state;
+    recordChange(ipad, state, s1);
+    sync(ipad, 'ipad'); sync(iphone, 'iphone');
+    const first = stateFromReplica(seedState(D, TZ), iphone);
+    expect(first.ink['w:x'].strokes).toHaveLength(2);
+    // A second read of the same data keeps the same objects, so the writing surface has nothing to repaint.
+    const again = applyDocsToState(first, docsFromState(first));
+    expect(again.ink['w:x']).toBe(first.ink['w:x']);
+    const s2 = eraseAt(s1, 'w:x', 300, 10, 10);
+    recordChange(ipad, s1, s2);
+    sync(ipad, 'ipad'); sync(iphone, 'iphone');
+    expect(stateFromReplica(seedState(D, TZ), iphone).ink['w:x'].strokes.map((s) => s.id)).toEqual(['s1']);
+    const s3 = clearInk(s2, 'w:x');
+    recordChange(ipad, s2, s3);
+    sync(ipad, 'ipad'); sync(iphone, 'iphone');
+    expect(stateFromReplica(seedState(D, TZ), iphone).ink['w:x']).toBeUndefined();
   });
 
   it('a second account never receives the first account\'s planner pages', () => {

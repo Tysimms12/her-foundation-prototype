@@ -72,7 +72,7 @@ export function validateState(x: unknown): string | null {
     for (const v of Object.values(x.ink as Plain)) {
       if (!isObj(v) || !Array.isArray(v.strokes)) return 'Handwriting data is malformed.';
       for (const st of v.strokes as unknown[]) {
-        if (!isObj(st) || !['ink', 'secondary', 'accent'].includes(st.c as string) || ![1, 2, 3].includes(st.w as number)) return 'Handwriting data is malformed.';
+        if (!isObj(st) || (st.id !== undefined && typeof st.id !== 'string') || !['ink', 'secondary', 'accent'].includes(st.c as string) || ![1, 2, 3].includes(st.w as number)) return 'Handwriting data is malformed.';
         const pts = st.p;
         if (!Array.isArray(pts) || pts.length % 2 !== 0 || !pts.every((n) => typeof n === 'number' && Number.isFinite(n))) return 'Handwriting data is malformed.';
         points += pts.length / 2;
