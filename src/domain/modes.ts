@@ -11,6 +11,8 @@ export interface PanelPlan {
   topThreeEligible: (t: Task) => boolean;
   billWindowDays: number;
   brainDumpCollapsed: boolean;
+  /** One calm line on the Day page that fits the mode. */
+  accountability: string;
 }
 
 export const PANEL_PLANS: Record<Mode, PanelPlan> = {
@@ -23,6 +25,7 @@ export const PANEL_PLANS: Record<Mode, PanelPlan> = {
     topThreeEligible: () => true,
     billWindowDays: 14,
     brainDumpCollapsed: false,
+    accountability: 'Focus on your three priorities before adding anything else.',
   },
   essential: {
     label: 'Essential',
@@ -33,6 +36,7 @@ export const PANEL_PLANS: Record<Mode, PanelPlan> = {
     topThreeEligible: (t) => t.essential,
     billWindowDays: 7,
     brainDumpCollapsed: false,
+    accountability: 'Core responsibilities first. Everything else can wait.',
   },
   recovery: {
     label: 'Recovery',
@@ -43,6 +47,7 @@ export const PANEL_PLANS: Record<Mode, PanelPlan> = {
     topThreeEligible: (t) => t.recoveryOk,
     billWindowDays: 3,
     brainDumpCollapsed: true,
+    accountability: 'Rest and the basics. Nothing here counts against you.',
   },
 };
 

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { boot, DAY } from './helpers';
+import { boot, DAY, seed } from './helpers';
 import { PLACEMENT, QUIZZES, LESSONS } from '../../src/domain/academy';
 
 const nav = () => within(screen.getByRole('navigation', { name: 'Main' }));
@@ -63,6 +63,61 @@ describe('day page', () => {
     await goto(user, 'Day');
     await user.click(screen.getByRole('radio', { name: 'Mood: Good' }));
     await waitFor(async () => expect((await adapter.load())!.checkins[DAY]?.mood).toBe(4));
+  });
+});
+
+describe('day page: household, finances and unfinished tasks', () => {
+  it('household items go on their own list, behind a tap-to-open section', async () => {
+    const user = userEvent.setup();
+    const { adapter } = await boot();
+    await goto(user, 'Day');
+    const house = region(/Household checklist/i);
+    await user.click(house.getByText(/Household checklist/));
+    await user.click(house.getByRole('button', { name: /\+ Dishes/ }));
+    await waitFor(async () => {
+      const saved = (await adapter.load())!;
+      expect(saved.checklist.some((c) => c.title === 'Dishes' && c.area === 'household')).toBe(true);
+    });
+    expect(within(screen.getByRole('region', { name: /Get it done/i })).queryByText('Dishes')).toBeNull();
+  });
+
+  it('shows the financial snapshot and can be switched off in More', async () => {
+    const user = userEvent.setup();
+    await boot();
+    await goto(user, 'Day');
+    expect(screen.getByRole('region', { name: /Financial snapshot/i })).toBeInTheDocument();
+    await goto(user, 'More');
+    await user.click(screen.getByRole('button', { name: 'Financial snapshot' }));
+    await goto(user, 'Day');
+    expect(screen.queryByRole('region', { name: /Financial snapshot/i })).toBeNull();
+  });
+
+  it('unfinished tasks can be moved, broken down, handed off or removed', async () => {
+    const user = userEvent.setup();
+    const pre = seed();
+    pre.tasks = [...pre.tasks, { ...pre.tasks[0], id: 'tx', title: 'Sort the paperwork', status: 'open', scheduledDay: DAY, postponeCount: 2, needsReview: false, parentId: null, delegatedTo: null }];
+    const { adapter } = await boot({ preload: pre });
+    await goto(user, 'Day');
+    const box = region(/Unfinished tasks/i);
+    await user.click(box.getByText(/Unfinished tasks/));
+    await user.click(box.getByRole('button', { name: 'Break down: Sort the paperwork' }));
+    await user.type(box.getByRole('textbox', { name: /Smaller steps/i }), 'Gather bills{Enter}File receipts');
+    await user.click(box.getByRole('button', { name: 'Save steps' }));
+    await waitFor(async () => {
+      const saved = (await adapter.load())!;
+      expect(saved.tasks.find((t) => t.id === 'tx')?.status).toBe('archived');
+      expect(saved.tasks.filter((t) => t.parentId === 'tx')).toHaveLength(2);
+    });
+  });
+
+  it('the Day schedule follows wake and bed times', async () => {
+    const pre = seed();
+    pre.settings = { ...pre.settings, wakeMinutes: 960, bedMinutes: 480 };
+    await boot({ preload: pre });
+    await userEvent.setup().click(nav().getByRole('button', { name: 'Day' }));
+    expect(screen.getByRole('button', { name: 'Add to 4 PM' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add to 8 AM \(next day\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add to 6 AM' })).toBeNull();
   });
 });
 

@@ -2,13 +2,13 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Card } from './bits';
 import { useStore } from './store';
 import { PALETTES, tokensOf } from '../domain/palettes';
-import { resetTheme, setAppearance, setCustomColors, setDayBoundary, setFinanceEnabled, setLifePath, setMode, setPalette } from '../domain/settings';
+import { resetTheme, setAppearance, setCustomColors, setDayBoundary, setFinanceEnabled, setLifePath, setMode, setPalette, setWakeBed, toggleDaySection } from '../domain/settings';
 import { contrastRatio, isHex } from '../domain/contrast';
 import { explainAdjustments, resolveTheme, themeChecks, themeToCssVars, validateCustom } from '../domain/theme';
 import { exportBackup, parseBackup, BACKUP_MAX_BYTES } from '../data/backup';
 import { hhmmToMinutes, minutesToHHMM } from '../domain/time';
 import { modeOn } from '../domain/state';
-import { APPEARANCES, MODES, type Appearance } from '../domain/types';
+import { APPEARANCES, DAY_SECTIONS, MODES, type Appearance } from '../domain/types';
 import { PANEL_PLANS } from '../domain/modes';
 
 function SyncPanel() {
@@ -189,6 +189,23 @@ export function More() {
           <input type="time" value={minutesToHHMM(state.settings.dayBoundaryMinutes)} onChange={(e) => { const m = hhmmToMinutes(e.target.value); if (m !== null) update((s, c) => setDayBoundary(s, m, c.nowTs)); }} />
         </label>
         <p className="hint">Night-shift friendly. Anything before this time still belongs to the previous day. Time zone: {state.settings.timeZone}.</p>
+        <label className="field inline"><span>I wake up at</span>
+          <input type="time" value={minutesToHHMM(state.settings.wakeMinutes)} onChange={(e) => { const m = hhmmToMinutes(e.target.value); if (m !== null) update((s, c) => setWakeBed(s, m, s.settings.bedMinutes, c.nowTs)); }} />
+        </label>
+        <label className="field inline"><span>I go to bed at</span>
+          <input type="time" value={minutesToHHMM(state.settings.bedMinutes)} onChange={(e) => { const m = hhmmToMinutes(e.target.value); if (m !== null) update((s, c) => setWakeBed(s, s.settings.wakeMinutes, m, c.nowTs)); }} />
+        </label>
+        <p className="hint">The Day schedule runs from waking to bedtime. For an overnight schedule, set a bedtime in the morning and set "My day starts at" to a time before you wake.</p>
+        <fieldset className="choices">
+          <legend>Day page sections</legend>
+          <p className="hint">The top three, schedule, checklist and brain dump always show. Choose which of these appear as tap-to-open sections.</p>
+          <div className="choice-row">
+            {DAY_SECTIONS.map((d) => {
+              const on = state.settings.daySections.includes(d.id);
+              return <button key={d.id} type="button" className={on ? 'choice on' : 'choice'} aria-pressed={on} onClick={() => update((s) => toggleDaySection(s, d.id))}>{d.label}</button>;
+            })}
+          </div>
+        </fieldset>
         <label className="field inline"><span>Life Path number (optional)</span>
           <select value={state.settings.lifePath ?? ''} onChange={(e) => update((s) => setLifePath(s, e.target.value === '' ? null : Number(e.target.value)))}>
             <option value="">Not set</option>

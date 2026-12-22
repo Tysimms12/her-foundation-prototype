@@ -25,6 +25,17 @@ export interface CustomColors {
   background?: string;
 }
 
+export const DAY_SECTIONS = [
+  { id: 'unfinished', label: 'Unfinished tasks' },
+  { id: 'household', label: 'Household checklist' },
+  { id: 'finance', label: 'Financial snapshot' },
+  { id: 'selfcare', label: 'Self-care and habits' },
+  { id: 'mood', label: 'Mood, energy and water' },
+  { id: 'meals', label: 'Meal plan' },
+  { id: 'reflect', label: 'Gratitude, win and tomorrow' },
+] as const;
+export type DaySectionId = (typeof DAY_SECTIONS)[number]['id'];
+
 export interface Settings {
   timeZone: string;
   /** Minutes after local midnight at which a new HER day begins. */
@@ -43,6 +54,11 @@ export interface Settings {
   appearance: Appearance;
   /** Show typed planner text in the handwriting-style font. Off uses the plain font. */
   handwritingFont: boolean;
+  /** Minutes after local midnight when the person wakes and goes to bed. Bed at or before wake means the next morning. Sets the Day page schedule window. */
+  wakeMinutes: number;
+  bedMinutes: number;
+  /** Optional sections shown (folded) on the Day page. The core page (top three, schedule, checklist, brain dump) is always shown. */
+  daySections: DaySectionId[];
   lastRolloverDay: DayKey | null;
 }
 
@@ -173,6 +189,8 @@ export interface ChecklistItem {
   done: boolean;
   routineId: string | null;
   stepId: string | null;
+  /** Set for items on the Day page household checklist. Absent for the main checklist. */
+  area?: 'household';
 }
 
 export interface JournalEntry {

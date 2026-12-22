@@ -290,3 +290,10 @@ h1, h2, h3, .pill, .navlabel { font-family: var(--font-display); }
 .addmenu[open] summary::before { content: "\2013"; }
 .addmenu summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .addmenu-body { display: grid; gap: .75rem; margin-top: .6rem; }
+.fold-meta { color: var(--muted); font-size: .8rem; margin-left: auto; margin-right: .6rem; }
+.fold summary { gap: .4rem; }
+.row.full, .form-row.full { flex: 1 1 100%; }
+.shell.calm .accountability { margin: .2rem 0 0; font-style: italic; }
+.fold-body .facts { display: grid; gap: .3rem; margin: 0; }
+.fold-body .facts div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); min-height: 2.2rem; align-items: center; }
+.fold-body .facts dt, .fold-body .facts dd { margin: 0; }

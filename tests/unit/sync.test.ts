@@ -1,11 +1,12 @@
 import { Replica, mergeDoc, type SyncDoc } from '../../src/sync/replica';
-import { toggleSelfCare, setMeal, setPageNote } from '../../src/domain/planner';
+import { addChecklistItem, toggleSelfCare, setMeal, setPageNote } from '../../src/domain/planner';
 import { deleteJournalEntry } from '../../src/domain/journal';
 import { addStroke, clearInk, eraseAt } from '../../src/domain/ink';
 import { MockServer, syncOnce, type Network } from '../../src/sync/server';
 import { recordChange, stateFromReplica, docsFromState, applyDocsToState } from '../../src/sync/docs';
 import { Clock, compareHLC } from '../../src/sync/hlc';
 import { seedState } from '../../src/domain/fixtures';
+import { setWakeBed } from '../../src/domain/settings';
 import { openDay } from '../../src/domain/rollover';
 import { addTask, completeTask, newTask, setTopThree } from '../../src/domain/tasks';
 import { addDays } from '../../src/domain/time';
@@ -293,6 +294,19 @@ describe('planner pages through sync', () => {
     for (const k of ['blocks', 'routines', 'checklist', 'journal', 'habits', 'dayPages', 'habitLog'] as const) {
       expect(copy[k], k).toEqual(state[k]);
     }
+  });
+
+  it('household items and wake/bed settings reach the second device', () => {
+    const { ipad, iphone, net, sync, state } = sync2();
+    const a = setWakeBed(addChecklistItem(state, { id: 'hh1', day: D, title: 'Dishes', area: 'household' }), 960, 480, 1);
+    recordChange(ipad, state, a);
+    sync(ipad, 'ipad');
+    sync(iphone, 'iphone');
+    void net;
+    const copy = stateFromReplica(seedState(D, TZ), iphone);
+    expect(copy.checklist.find((c) => c.id === 'hh1')?.area).toBe('household');
+    expect(copy.settings.wakeMinutes).toBe(960);
+    expect(copy.settings.bedMinutes).toBe(480);
   });
 
   it('offline planner edits on both devices queue, merge and both survive', () => {

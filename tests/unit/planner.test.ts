@@ -1,9 +1,10 @@
 import { addMonths, describeDay, daySummary, firstOfMonth, monthMatrix, weekOf, weekdayNames } from '../../src/domain/calendar';
-import { addBlock, addChecklistItem, applyRoutine, habitDone, removeBlock, routineApplied, saveRoutine, setBlockDuration, setMeal, setPageNote, toggleBlock, toggleChecklistItem, toggleGratitude, toggleHabit, toggleSelfCare, toggleTomorrow, setWord, dayPageOf } from '../../src/domain/planner';
+import { scheduleWindow, addBlock, addChecklistItem, applyRoutine, habitDone, removeBlock, routineApplied, saveRoutine, setBlockDuration, setMeal, setPageNote, toggleBlock, toggleChecklistItem, toggleGratitude, toggleHabit, toggleSelfCare, toggleTomorrow, setWord, dayPageOf } from '../../src/domain/planner';
 import { addStroke, clearInk, eraseAt, INK_PAGE_MAX_POINTS, simplify, totalPoints, undoStroke } from '../../src/domain/ink';
 import { applyPlacement, applyQuiz, courseProgress, gradeQuiz, LESSONS, nextLesson, PLACEMENT, QUIZZES, resetAcademy, scorePlacement, startWithoutPlacement } from '../../src/domain/academy';
 import { deleteJournalEntry, journalByDate, saveJournalEntry, JOURNAL_MAX_CHARS } from '../../src/domain/journal';
 import { normalizeState } from '../../src/domain/state';
+import { setWakeBed, toggleDaySection } from '../../src/domain/settings';
 import { exportBackup, parseBackup } from '../../src/data/backup';
 import { seedState } from '../../src/domain/fixtures';
 import type { AppState } from '../../src/domain/types';
@@ -194,5 +195,41 @@ describe('older saved data and backups', () => {
     const b = JSON.parse(exportBackup(s, 1));
     b.data.ink.k.strokes[0].p = ['a'];
     expect(parseBackup(JSON.stringify(b)).ok).toBe(false);
+  });
+});
+
+describe('personalized day page settings', () => {
+  it('schedule window runs wake to bed, and wraps past midnight for an overnight day', () => {
+    expect(scheduleWindow(360, 1320)).toEqual({ startH: 6, endH: 22 });
+    expect(scheduleWindow(960, 480)).toEqual({ startH: 16, endH: 32 });
+    expect(scheduleWindow(540, 1350)).toEqual({ startH: 9, endH: 22 });
+  });
+
+  it('wake and bed are validated, and sections can be switched off and back on', () => {
+    const s = base();
+    expect(s.settings.wakeMinutes).toBe(360);
+    expect(s.settings.daySections).toContain('household');
+    expect(setWakeBed(s, 960, 480, 0).settings.wakeMinutes).toBe(960);
+    expect(setWakeBed(s, 960, 960, 0)).toBe(s);
+    expect(setWakeBed(s, -5, 480, 0)).toBe(s);
+    const off = toggleDaySection(s, 'finance');
+    expect(off.settings.daySections).not.toContain('finance');
+    expect(toggleDaySection(off, 'finance').settings.daySections).toContain('finance');
+  });
+
+  it('older saved data and bad values get safe defaults', () => {
+    const old = base();
+    const loose = { ...old, settings: { ...old.settings, wakeMinutes: undefined, bedMinutes: 99999, daySections: undefined } } as unknown as AppState;
+    const n = normalizeState(loose);
+    expect(n.settings.wakeMinutes).toBe(360);
+    expect(n.settings.bedMinutes).toBe(1320);
+    expect(n.settings.daySections.length).toBeGreaterThan(5);
+  });
+
+  it('household items are kept apart from the main checklist', () => {
+    const s = addChecklistItem(base(), { id: 'h1', day: D, title: 'Dishes', area: 'household' });
+    expect(s.checklist.find((c) => c.id === 'h1')?.area).toBe('household');
+    const round = parseBackup(exportBackup(s, Date.parse("2027-01-11T12:00:00Z")));
+    expect(round.ok && round.state.checklist.find((c) => c.id === 'h1')?.area).toBe('household');
   });
 });

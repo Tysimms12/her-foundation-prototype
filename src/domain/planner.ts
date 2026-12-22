@@ -9,6 +9,17 @@ export const DURATIONS = [15, 30, 45, 60, 90, 120, 180] as const;
 /** Time blocks you can add without typing. */
 export const QUICK_BLOCKS = ['Focus block', 'Meal', 'Movement', 'Errands', 'Rest', 'Study', 'Calls', 'Home reset'] as const;
 /** Checklist lines you can add without typing. */
+export const HOUSEHOLD_ITEMS = ['Laundry', 'Dishes', 'Tidy one surface', 'Take out trash', 'Groceries', 'Reset the kitchen'] as const;
+
+/**
+ * Hours shown on the Day schedule, from waking to bedtime. A bedtime at or before the wake time means the next morning,
+ * so 4 PM to 8 AM gives hours 16 through 32 (labelled "next day" after midnight).
+ */
+export function scheduleWindow(wakeMinutes: number, bedMinutes: number): { startH: number; endH: number } {
+  const bed = bedMinutes <= wakeMinutes ? bedMinutes + 1440 : bedMinutes;
+  return { startH: Math.floor(wakeMinutes / 60), endH: Math.max(Math.floor(wakeMinutes / 60) + 1, Math.ceil(bed / 60) - (bed % 60 === 0 ? 0 : 1)) };
+}
+
 export const QUICK_ITEMS = ['Pack bag', 'Prep a meal', 'Laundry', 'Reply to messages', 'Water plants', 'Tidy one surface', 'Take a walk', 'Plan tomorrow'] as const;
 
 const clampInt = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
@@ -46,10 +57,10 @@ export function overlapsOf(blockStart: number, blockEnd: number, others: { start
   return others.filter((o) => o.startMin < blockEnd && blockStart < o.endMin).map((o) => o.title);
 }
 
-export function addChecklistItem(state: AppState, item: { id: string; day: DayKey; title: string }): AppState {
+export function addChecklistItem(state: AppState, item: { id: string; day: DayKey; title: string; area?: 'household' }): AppState {
   const title = item.title.trim().slice(0, 120);
   if (!title || state.checklist.some((c) => c.id === item.id)) return state;
-  const c: ChecklistItem = { id: item.id, day: item.day, title, done: false, routineId: null, stepId: null };
+  const c: ChecklistItem = { id: item.id, day: item.day, title, done: false, routineId: null, stepId: null, ...(item.area ? { area: item.area } : {}) };
   return { ...state, checklist: [...state.checklist, c] };
 }
 

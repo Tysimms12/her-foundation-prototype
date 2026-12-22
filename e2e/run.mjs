@@ -85,6 +85,19 @@ try {
     }
     // bottom nav does not hide content: last card can scroll above the nav
     await goTab(page, 'Home');
+    // Day page with every tap-to-open section and the Add menu open (axe, layout, touch targets).
+    await goTab(page, 'Day');
+    await page.evaluate(() => document.querySelectorAll('.shell details').forEach((d) => { d.open = true; }));
+    {
+      const label = `${device} / Day (sections open)`;
+      const lp = await layoutProblems(page);
+      record(`layout fits screen: ${label}`, lp.length === 0, lp.join('; '));
+      const tp = await touchProblems(page);
+      record(`touch targets >= 44px: ${label}`, tp.length === 0, tp.slice(0, 4).join('; '));
+      const ax = await axeRun(page);
+      const serious = ax.violations.filter((v) => ['serious', 'critical'].includes(v.impact));
+      record(`axe no serious/critical: ${label}`, serious.length === 0, serious.map((v) => `${v.id}(${v.count}) ${v.sample}`).join(' | '));
+    }
     const clear = await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
       const nav = document.querySelector('nav.tabs').getBoundingClientRect();

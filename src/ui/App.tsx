@@ -95,7 +95,7 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
         {tab === 'today' && <Dashboard go={go} />}
         {tab === 'month' && <Month anchor={anchor} setAnchor={setAnchor} viewDay={viewDay} openDay={openDay} />}
         {tab === 'week' && <Week day={viewDay} setDay={setViewDay} openDay={openDay} />}
-        {tab === 'day' && <DayPage day={viewDay} setDay={setViewDay} />}
+        {tab === 'day' && <DayPage day={viewDay} setDay={setViewDay} go={go} />}
         {tab === 'journal' && <Journal day={viewDay} setDay={setViewDay} />}
         {tab === 'academy' && <Academy />}
         {tab === 'plan' && <Plan />}

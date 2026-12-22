@@ -2,7 +2,7 @@ import { audit } from './state';
 import { DEFAULT_PALETTE } from './palettes';
 import { validateCustom } from './theme';
 import type { DayKey } from './time';
-import type { Appearance, AppState, CustomColors, Mode, PaletteId } from './types';
+import { DAY_SECTIONS, type Appearance, type AppState, type CustomColors, type DaySectionId, type Mode, type PaletteId } from './types';
 
 /** Switching mode changes the view and which commitments apply. It never deletes or alters data. */
 export function setMode(state: AppState, mode: Mode, today: DayKey, nowTs: number): AppState {
@@ -59,4 +59,17 @@ export function setTimeZone(state: AppState, timeZone: string, nowTs: number): A
 
 export function setFinanceEnabled(state: AppState, enabled: boolean, nowTs: number): AppState {
   return audit({ ...state, settings: { ...state.settings, financeEnabled: enabled } }, nowTs, 'finance-optout', enabled ? 'Money tracking turned on.' : 'Money tracking turned off (data kept).');
+}
+
+export function setWakeBed(state: AppState, wake: number, bed: number, nowTs: number): AppState {
+  const ok = (m: number) => Number.isInteger(m) && m >= 0 && m < 1440;
+  if (!ok(wake) || !ok(bed) || wake === bed) return state;
+  return audit({ ...state, settings: { ...state.settings, wakeMinutes: wake, bedMinutes: bed } }, nowTs, 'wake-bed', `Wake ${wake} and bed ${bed} minutes after midnight.`);
+}
+
+export function toggleDaySection(state: AppState, id: DaySectionId): AppState {
+  if (!DAY_SECTIONS.some((d) => d.id === id)) return state;
+  const has = state.settings.daySections.includes(id);
+  const daySections = DAY_SECTIONS.map((d) => d.id).filter((x) => (x === id ? !has : state.settings.daySections.includes(x)));
+  return { ...state, settings: { ...state.settings, daySections } };
 }

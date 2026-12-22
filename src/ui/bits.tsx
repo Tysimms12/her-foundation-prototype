@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 
 /** A page card. Color-block look: tint and label color rotate through the palette by position (see planner.css). `tone` forces one. */
-export function Card({ id, title, children, action, tone, fold }: { id: string; title: string; children: ReactNode; action?: ReactNode; tone?: 0 | 1 | 2 | 3; fold?: boolean }) {
+export function Card({ id, title, children, action, tone, fold, meta }: { id: string; title: string; children: ReactNode; action?: ReactNode; tone?: 0 | 1 | 2 | 3; fold?: boolean; meta?: string }) {
   if (fold) {
     // Expandable section: closed until opened, so the page stays calm. The summary is the heading.
     return (
       <section className={tone === undefined ? 'card fold' : `card fold tone-${tone}`} aria-labelledby={`${id}-h`} data-card={id}>
         <details>
-          <summary><h2 id={`${id}-h`}>{title}</h2></summary>
+          <summary><h2 id={`${id}-h`}>{title}</h2>{meta && <span className="fold-meta">{meta}</span>}</summary>
           <div className="fold-body">{children}</div>
         </details>
       </section>

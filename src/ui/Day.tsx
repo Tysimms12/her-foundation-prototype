@@ -5,11 +5,14 @@ import { NotePage } from './NotePage';
 import { Battery, Choices, Glasses, MoodFaces, TickRow } from './trackers';
 import { addDays, formatClock, formatDayLabel, type DayKey } from '../domain/time';
 import { slotMinutes } from '../domain/calendar';
-import { agendaFor } from '../domain/modes';
-import { addToTopThree, completeTask, removeFromTopThree, reopenTask, scheduleTask, tasksOn, topThreeView } from '../domain/tasks';
+import { agendaFor, PANEL_PLANS } from '../domain/modes';
+import { addToTopThree, archiveTask, breakDownTask, completeTask, delegateTask, keepTask, removeFromTopThree, reopenTask, rescheduleTask, scheduleTask, tasksOn, topThreeView } from '../domain/tasks';
+import { formatMoney, snapshot } from '../domain/finance';
+import type { Tab } from './App';
+import type { DaySectionId } from '../domain/types';
 import {
   AFFIRMATIONS, DURATIONS, GRATITUDE_CHOICES, MEAL_CHOICES, QUICK_BLOCKS, QUICK_ITEMS, SELF_CARE, TOMORROW_CHOICES, WORD_CHOICES,
-  addBlock, addChecklistItem, applyRoutine, checklistProgress, dayPageOf, habitDone, overlapsOf, removeBlock, removeChecklistItem, routineApplied,
+  HOUSEHOLD_ITEMS, scheduleWindow, addBlock, addChecklistItem, applyRoutine, checklistProgress, dayPageOf, habitDone, overlapsOf, removeBlock, removeChecklistItem, routineApplied,
   setBlockDuration, setMeal, setWin, setWord, toggleBlock, toggleChecklistItem, toggleGratitude, toggleHabit, toggleSelfCare, toggleTomorrow,
 } from '../domain/planner';
 import { setCheckIn, setWellness } from '../domain/journal';
@@ -19,12 +22,13 @@ import { MEAL_SLOTS, type MealSlot } from '../domain/types';
 export const hourLabel = (h: number): string => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}${h >= 24 ? ' (next day)' : ''}`;
 export const minuteLabel = (min: number): string => `${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${Math.floor(min / 60) % 24 < 12 ? 'AM' : 'PM'}`;
 
-export function DayPage({ day, setDay, openDay }: { day: DayKey; setDay: (d: DayKey) => void; openDay?: (d: DayKey) => void }) {
+export function DayPage({ day, setDay, openDay, go }: { day: DayKey; setDay: (d: DayKey) => void; openDay?: (d: DayKey) => void; go?: (t: Tab) => void }) {
   void openDay;
   const { state, today } = useStore();
   const label = day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : formatDayLabel(day, { weekday: 'short' });
   const affirmation = AFFIRMATIONS[Math.abs(day.split('-').reduce((n, x) => n * 31 + Number(x), 7)) % AFFIRMATIONS.length];
   const mode = state.dayModes[day] ?? state.settings.mode;
+  const shown = (id: DaySectionId) => state.settings.daySections.includes(id);
   return (
     <div className="daypage">
       <nav className="datenav" aria-label="Choose a day">
@@ -36,14 +40,18 @@ export function DayPage({ day, setDay, openDay }: { day: DayKey; setDay: (d: Day
       </nav>
       <p className="script" aria-hidden="true">{affirmation}</p>
       <Priorities day={day} />
+      <p className="hint accountability">{PANEL_PLANS[mode].accountability}</p>
       <div className="day-two">
         <Schedule day={day} />
         <div className="col">
           <Checklist day={day} />
-          <SelfCare day={day} />
-          <Trackers day={day} />
-          <Meals day={day} />
-          <Reflection day={day} />
+          {shown('unfinished') && <Unfinished day={day} />}
+          {shown('household') && <Household day={day} />}
+          {shown('finance') && state.settings.financeEnabled && <Finances day={day} go={go} />}
+          {shown('selfcare') && <SelfCare day={day} />}
+          {shown('mood') && <Trackers day={day} />}
+          {shown('meals') && <Meals day={day} />}
+          {shown('reflect') && <Reflection day={day} />}
         </div>
       </div>
       <Card id={`notes-${day}`} title="Brain dump">
@@ -97,7 +105,7 @@ function Checklist({ day }: { day: DayKey }) {
   const { state, update, announce, uid } = useStore();
   const [text, setText] = useState('');
   const [edit, setEdit] = useState(false);
-  const items = state.checklist.filter((c) => c.day === day);
+  const items = state.checklist.filter((c) => c.day === day && c.area !== 'household');
   const prog = checklistProgress(items);
   const dayTasks = tasksOn(state, day).filter((t) => !state.topThree[day]?.includes(t.id));
   const add = (title: string) => {
@@ -182,8 +190,9 @@ function Schedule({ day }: { day: DayKey }) {
   const tz = state.settings.timeZone;
   const events = agendaFor(state, day);
   const blocks = state.blocks.filter((b) => b.day === day).sort((a, b) => a.startMin - b.startMin);
-  const startH = all ? Math.floor(state.settings.dayBoundaryMinutes / 60) : 6;
-  const endH = all ? startH + 23 : 22;
+  const win = scheduleWindow(state.settings.wakeMinutes, state.settings.bedMinutes);
+  const startH = all ? Math.floor(state.settings.dayBoundaryMinutes / 60) : win.startH;
+  const endH = all ? startH + 23 : win.endH;
   const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
   const evAt = (h: number) => events.filter((e) => Math.floor(slotMinutes(e.startTs, day, tz) / 60) === h);
   const bkAt = (h: number) => blocks.filter((b) => Math.floor(b.startMin / 60) === h);
@@ -201,7 +210,7 @@ function Schedule({ day }: { day: DayKey }) {
     setText('');
   };
   return (
-    <Card id={`sched-${day}`} title="Schedule" action={<span className="card-actions"><EditToggle on={edit} set={setEdit} /><button type="button" className="linkish" aria-pressed={all} onClick={() => setAll(!all)}>{all ? 'Show 6 AM to 10 PM' : 'Show all hours'}</button></span>}>
+    <Card id={`sched-${day}`} title="Schedule" action={<span className="card-actions"><EditToggle on={edit} set={setEdit} /><button type="button" className="linkish" aria-pressed={all} onClick={() => setAll(!all)}>{all ? 'Show wake to bed' : 'Show all hours'}</button></span>}>
       <p className="hint">Tap an hour to add something.</p>
       {outside.length > 0 && (
         <p className="hint">Also today, outside these hours: {outside.map((e) => `${e.title} (${formatClock(e.startTs, tz)})`).join(', ')}.</p>
@@ -269,6 +278,93 @@ function Schedule({ day }: { day: DayKey }) {
           );
         })}
       </ol>
+    </Card>
+  );
+}
+
+function Household({ day }: { day: DayKey }) {
+  const { state, update, announce, uid } = useStore();
+  const [text, setText] = useState('');
+  const items = state.checklist.filter((c) => c.day === day && c.area === 'household');
+  const done = items.filter((c) => c.done).length;
+  const add = (title: string) => { update((s) => addChecklistItem(s, { id: uid('h'), day, title, area: 'household' })); announce(`Added ${title}`); };
+  return (
+    <Card id={`house-${day}`} title="Household checklist" fold meta={`${items.length} items · ${done} done`}>
+      {items.length > 0 && (
+        <ul className="lines-list">
+          {items.map((c) => (
+            <li key={c.id} className="line-row">
+              <TickRow label={c.title} done={c.done} onToggle={() => update((s) => toggleChecklistItem(s, c.id))} />
+              <button type="button" className="btn small" aria-label={`Remove from household: ${c.title}`} onClick={() => update((s) => removeChecklistItem(s, c.id))}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <fieldset className="choices">
+        <legend>Add</legend>
+        <div className="choice-row">{HOUSEHOLD_ITEMS.map((q) => <button key={q} type="button" className="choice" onClick={() => add(q)}>+ {q}</button>)}</div>
+      </fieldset>
+      <form className="row form-row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { add(text); setText(''); } }}>
+        <label className="field inline compact"><span>Something else</span><input type="text" value={text} maxLength={120} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="done" /></label>
+        <button type="submit" className="btn" disabled={!text.trim()}>Add</button>
+      </form>
+    </Card>
+  );
+}
+
+function Finances({ day, go }: { day: DayKey; go?: (t: Tab) => void }) {
+  const { state, today } = useStore();
+  const snap = snapshot(state, today);
+  const soon = snap.overdue.length + snap.urgent.length;
+  return (
+    <Card id={`fin-${day}`} title="Financial snapshot" fold meta={soon > 0 ? `${soon} bill${soon === 1 ? '' : 's'} need attention` : 'nothing urgent'}>
+      <dl className="facts">
+        <div><dt>Overdue</dt><dd>{snap.overdue.length}</dd></div>
+        <div><dt>Due soon</dt><dd>{snap.urgent.length}</dd></div>
+        <div><dt>Bills due by {snap.nextPayday ? 'payday' : 'two weeks'}</dt><dd>{formatMoney(snap.committedCents)}</dd></div>
+        <div><dt>{snap.leftIsPartial ? 'Left so far' : 'Left'}</dt><dd>{formatMoney(snap.leftCents)}</dd></div>
+      </dl>
+      {go && <button type="button" className="btn" onClick={() => go('money')}>Open Money</button>}
+    </Card>
+  );
+}
+
+function Unfinished({ day }: { day: DayKey }) {
+  const { state, update, announce, uid } = useStore();
+  const [open, setOpen] = useState<{ id: string; kind: 'break' | 'delegate' } | null>(null);
+  const [text, setText] = useState('');
+  const list = state.tasks.filter((t) => t.status === 'open' && !t.delegatedTo && (t.needsReview || (t.scheduledDay === day && t.postponeCount > 0)));
+  const finish = (msg: string) => { announce(msg); setOpen(null); setText(''); };
+  return (
+    <Card id={`unfin-${day}`} title="Unfinished tasks" fold meta={list.length === 0 ? 'none' : `${list.length} to review`}>
+      {list.length === 0 && <p className="empty">Nothing waiting for a decision.</p>}
+      {list.length > 0 && <p className="hint">Decide on purpose: move it, break it into smaller steps, hand it off, or remove it. Removing never counts against you.</p>}
+      <ul className="lines-list">
+        {list.map((t) => (
+          <li key={t.id} className="line-row">
+            <span className="grow">{t.title} <span className="hint">moved {t.postponeCount}×</span></span>
+            <span className="choice-row">
+              <button type="button" className="btn small" aria-label={`Move to tomorrow: ${t.title}`} onClick={() => { update((s, c) => rescheduleTask(s, t.id, addDays(c.today, 1))); finish(`${t.title} moved to tomorrow`); }}>Tomorrow</button>
+              <button type="button" className="btn small" aria-label={`Break down: ${t.title}`} aria-expanded={open?.id === t.id && open.kind === 'break'} onClick={() => { setText(''); setOpen(open?.id === t.id && open.kind === 'break' ? null : { id: t.id, kind: 'break' }); }}>Break down</button>
+              <button type="button" className="btn small" aria-label={`Delegate: ${t.title}`} aria-expanded={open?.id === t.id && open.kind === 'delegate'} onClick={() => { setText(''); setOpen(open?.id === t.id && open.kind === 'delegate' ? null : { id: t.id, kind: 'delegate' }); }}>Delegate</button>
+              {t.needsReview && <button type="button" className="btn small" aria-label={`Keep: ${t.title}`} onClick={() => { update((s) => keepTask(s, t.id)); finish(`Kept ${t.title}`); }}>Keep</button>}
+              <button type="button" className="btn small" aria-label={`Remove: ${t.title}`} onClick={() => { update((s) => archiveTask(s, t.id)); finish(`Removed ${t.title}`); }}>Remove</button>
+            </span>
+            {open?.id === t.id && open.kind === 'break' && (
+              <form className="row form-row full" onSubmit={(e) => { e.preventDefault(); const steps = text.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8).map((title) => ({ id: uid('t'), title: title.slice(0, 200) })); if (steps.length) { update((s, c) => breakDownTask(s, t.id, steps, c.today)); finish(`Broke ${t.title} into ${steps.length} steps`); } }}>
+                <label className="field"><span>Smaller steps, one per line</span><textarea className="lined" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></label>
+                <button type="submit" className="btn" disabled={!text.trim()}>Save steps</button>
+              </form>
+            )}
+            {open?.id === t.id && open.kind === 'delegate' && (
+              <form className="row form-row full" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { update((s) => delegateTask(s, t.id, text)); finish(`${t.title} handed to ${text.trim()}`); } }}>
+                <label className="field inline compact"><span>Who is handling it?</span><input type="text" value={text} maxLength={60} onChange={(e) => setText(e.target.value)} autoComplete="off" /></label>
+                <button type="submit" className="btn" disabled={!text.trim()}>Save</button>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
