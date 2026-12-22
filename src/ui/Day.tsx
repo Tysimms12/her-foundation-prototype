@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Card } from './bits';
 import { useStore } from './store';
 import { NotePage } from './NotePage';
-import { Battery, Choices, Glasses, Icon, MoodFaces, TickRow } from './trackers';
+import { Battery, Choices, Glasses, MoodFaces, TickRow } from './trackers';
 import { addDays, formatClock, formatDayLabel, type DayKey } from '../domain/time';
 import { slotMinutes } from '../domain/calendar';
 import { agendaFor } from '../domain/modes';
@@ -35,35 +35,37 @@ export function DayPage({ day, setDay, openDay }: { day: DayKey; setDay: (d: Day
         <span className="pill">{label} · {mode === 'recovery' ? 'Recovery day' : mode === 'essential' ? 'Essential day' : 'Executive day'}</span>
       </nav>
       <p className="script" aria-hidden="true">{affirmation}</p>
-      <div className="day-cols">
-        <div className="col col-a">
-          <Priorities day={day} />
+      <Priorities day={day} />
+      <div className="day-two">
+        <Schedule day={day} />
+        <div className="col">
           <Checklist day={day} />
           <SelfCare day={day} />
-        </div>
-        <div className="col col-b">
-          <Schedule day={day} />
-        </div>
-        <div className="col col-c">
           <Trackers day={day} />
           <Meals day={day} />
           <Reflection day={day} />
-          <Card id={`notes-${day}`} title="Notes">
-            <NotePage pageKey={`d:${day}`} label="Notes for this day" minRows={6} />
-          </Card>
         </div>
       </div>
+      <Card id={`notes-${day}`} title="Brain dump">
+        <NotePage pageKey={`d:${day}`} label="Brain dump for this day" minRows={10} />
+      </Card>
     </div>
   );
+}
+
+/** Small "Edit / Done" switch: Remove buttons and length pickers show only while editing, so the page stays calm. */
+function EditToggle({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+  return <button type="button" className="linkish" aria-pressed={on} onClick={() => set(!on)}>{on ? 'Done editing' : 'Edit'}</button>;
 }
 
 function Priorities({ day }: { day: DayKey }) {
   const { state, update, announce } = useStore();
   const view = topThreeView(state, day);
+  const [edit, setEdit] = useState(false);
   const full = view.length >= 3;
   const candidates = useMemo(() => state.tasks.filter((t) => t.status === 'open' && (t.scheduledDay === day || t.scheduledDay === null) && !view.some((v) => v.id === t.id)), [state.tasks, day, view]);
   return (
-    <Card id={`top3-${day}`} title="Top 3 priorities">
+    <Card id={`top3-${day}`} title="Top 3 priorities" action={view.length > 0 ? <EditToggle on={edit} set={setEdit} /> : undefined}>
       {view.length === 0 && <p className="empty">Nothing chosen yet. Pick up to three below.</p>}
       <ol className="lines-list">
         {view.map((t, i) => (
@@ -73,7 +75,7 @@ function Priorities({ day }: { day: DayKey }) {
               <span className="tick-dot" aria-hidden="true" />
               <span className={t.status === 'done' ? 'tick-text done' : 'tick-text'}>{t.title}</span>
             </button>
-            <button type="button" className="btn small" aria-label={`Remove from top three: ${t.title}`} onClick={() => update((s) => removeFromTopThree(s, day, t.id))}>Remove</button>
+            {edit && <button type="button" className="btn small" aria-label={`Remove from top three: ${t.title}`} onClick={() => update((s) => removeFromTopThree(s, day, t.id))}>Remove</button>}
           </li>
         ))}
         {Array.from({ length: Math.max(0, 3 - view.length) }, (_, i) => <li key={`e${i}`} className="line-row blank"><span className="num" aria-hidden="true">{view.length + i + 1}</span></li>)}
@@ -94,6 +96,7 @@ function Priorities({ day }: { day: DayKey }) {
 function Checklist({ day }: { day: DayKey }) {
   const { state, update, announce, uid } = useStore();
   const [text, setText] = useState('');
+  const [edit, setEdit] = useState(false);
   const items = state.checklist.filter((c) => c.day === day);
   const prog = checklistProgress(items);
   const dayTasks = tasksOn(state, day).filter((t) => !state.topThree[day]?.includes(t.id));
@@ -102,13 +105,13 @@ function Checklist({ day }: { day: DayKey }) {
     announce(`Added ${title}`);
   };
   return (
-    <Card id={`check-${day}`} title="Get it done">
+    <Card id={`check-${day}`} title="Get it done" action={items.length > 0 ? <EditToggle on={edit} set={setEdit} /> : undefined}>
       <div className="progress-row"><progress max={Math.max(prog.total, 1)} value={prog.done} aria-label="Checklist progress" /><span>{prog.done} of {prog.total}</span></div>
       <ul className="lines-list">
         {items.map((c) => (
           <li key={c.id} className="line-row">
             <TickRow label={c.title} done={c.done} onToggle={() => update((s) => toggleChecklistItem(s, c.id))} />
-            <button type="button" className="btn small" aria-label={`Remove from checklist: ${c.title}`} onClick={() => update((s) => removeChecklistItem(s, c.id))}>Remove</button>
+            {edit && <button type="button" className="btn small" aria-label={`Remove from checklist: ${c.title}`} onClick={() => update((s) => removeChecklistItem(s, c.id))}>Remove</button>}
           </li>
         ))}
         {dayTasks.map((t) => (
@@ -118,6 +121,9 @@ function Checklist({ day }: { day: DayKey }) {
         ))}
         {items.length + dayTasks.length === 0 && <li className="line-row blank"><span className="empty">Nothing on the list yet.</span></li>}
       </ul>
+      <details className="addmenu">
+        <summary>Add</summary>
+        <div className="addmenu-body">
       {state.routines.length > 0 && (
         <fieldset className="choices">
           <legend>Add a routine</legend>
@@ -139,6 +145,8 @@ function Checklist({ day }: { day: DayKey }) {
         <label className="field inline compact"><span>Something else</span><input type="text" value={text} maxLength={120} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="done" /></label>
         <button type="submit" className="btn" disabled={!text.trim()}>Add</button>
       </form>
+        </div>
+      </details>
     </Card>
   );
 }
@@ -147,7 +155,7 @@ function SelfCare({ day }: { day: DayKey }) {
   const { state, update } = useStore();
   const page = dayPageOf(state, day);
   return (
-    <Card id={`self-${day}`} title="Self-care">
+    <Card id={`self-${day}`} title="Self-care and habits" fold>
       <ul className="lines-list">
         {SELF_CARE.map((x) => <li key={x.id} className="line-row"><TickRow label={x.label} done={page.selfCare.includes(x.id)} onToggle={() => update((s) => toggleSelfCare(s, day, x.id))} /></li>)}
       </ul>
@@ -166,6 +174,7 @@ function SelfCare({ day }: { day: DayKey }) {
 function Schedule({ day }: { day: DayKey }) {
   const { state, update, announce, uid } = useStore();
   const [all, setAll] = useState(false);
+  const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [dur, setDur] = useState(60);
   const [minute, setMinute] = useState(0);
@@ -192,7 +201,8 @@ function Schedule({ day }: { day: DayKey }) {
     setText('');
   };
   return (
-    <Card id={`sched-${day}`} title="Schedule" action={<button type="button" className="btn small" aria-pressed={all} onClick={() => setAll(!all)}>{all ? 'Show 6 AM to 10 PM' : 'Show all hours'}</button>}>
+    <Card id={`sched-${day}`} title="Schedule" action={<span className="card-actions"><EditToggle on={edit} set={setEdit} /><button type="button" className="linkish" aria-pressed={all} onClick={() => setAll(!all)}>{all ? 'Show 6 AM to 10 PM' : 'Show all hours'}</button></span>}>
+      <p className="hint">Tap an hour to add something.</p>
       {outside.length > 0 && (
         <p className="hint">Also today, outside these hours: {outside.map((e) => `${e.title} (${formatClock(e.startTs, tz)})`).join(', ')}.</p>
       )}
@@ -203,7 +213,7 @@ function Schedule({ day }: { day: DayKey }) {
           return (
             <li key={h} className="hour" data-hour={h}>
               <div className="hour-row">
-                <span className="hour-label">{hourLabel(h)}</span>
+                <button type="button" className="hour-label hour-btn" aria-label={`Add to ${hourLabel(h)}`} aria-expanded={open === h} onClick={() => { setOpen(open === h ? null : h); setMinute(0); }}>{hourLabel(h)}</button>
                 <div className="hour-body">
                   {evs.map((e) => (
                     <p key={e.id} className="slot event"><span className="tag">Event</span> {formatClock(e.startTs, tz)} {e.title}{e.urgent ? ' (urgent)' : ''}</p>
@@ -214,18 +224,17 @@ function Schedule({ day }: { day: DayKey }) {
                     return (
                       <div key={b.id} className="slot block">
                         <TickRow label={`${minuteLabel(b.startMin)} ${b.title}`} done={b.done} onToggle={() => update((s, c) => toggleBlock(s, b.id, c.today))} />
-                        <label className="field inline compact"><span className="sr">Length of {b.title}</span>
+                        {edit && <label className="field inline compact"><span className="sr">Length of {b.title}</span>
                           <select value={b.durMin} onChange={(e) => update((s) => setBlockDuration(s, b.id, Number(e.target.value)))}>
                             {[...new Set([...DURATIONS, b.durMin])].sort((a, z) => a - z).map((d) => <option key={d} value={d}>{d} min</option>)}
                           </select>
-                        </label>
-                        <button type="button" className="btn small" aria-label={`Remove block: ${b.title}`} onClick={() => update((s) => removeBlock(s, b.id))}>Remove</button>
+                        </label>}
+                        {edit && <button type="button" className="btn small" aria-label={`Remove block: ${b.title}`} onClick={() => update((s) => removeBlock(s, b.id))}>Remove</button>}
                         {clash.length > 0 && <p className="hint">Overlaps: {clash.join(', ')}</p>}
                       </div>
                     );
                   })}
                 </div>
-                <button type="button" className="btn icon add" aria-label={`Add to ${hourLabel(h)}`} aria-expanded={open === h} onClick={() => { setOpen(open === h ? null : h); setMinute(0); }}><Icon name="plus" /></button>
               </div>
               {open === h && (
                 <div className="adder">
@@ -269,7 +278,7 @@ function Trackers({ day }: { day: DayKey }) {
   const ci = state.checkins[day];
   const w = state.wellness[day] ?? EMPTY_WELLNESS;
   return (
-    <Card id={`track-${day}`} title="Mood, energy and water">
+    <Card id={`track-${day}`} title="Mood, energy and water" fold>
       <MoodFaces name={`mood-${day}`} value={ci ? ci.mood : null} onChange={(n) => update((s) => setCheckIn(s, day, { mood: n }))} />
       <Battery name={`energy-${day}`} value={ci ? ci.energy : null} onChange={(n) => update((s) => setCheckIn(s, day, { energy: n }))} />
       <Glasses value={w.waterGlasses} onChange={(n) => update((s) => setWellness(s, day, { waterGlasses: n }))} />
@@ -281,7 +290,7 @@ function Meals({ day }: { day: DayKey }) {
   const { state, update } = useStore();
   const page = dayPageOf(state, day);
   return (
-    <Card id={`meals-${day}`} title="Meal plan">
+    <Card id={`meals-${day}`} title="Meal plan" fold>
       {MEAL_SLOTS.map((slot: MealSlot) => (
         <Choices key={slot} legend={slot[0].toUpperCase() + slot.slice(1)} options={MEAL_CHOICES[slot]} chosen={page.meals[slot] ? [page.meals[slot]] : []} onPick={(v) => update((s) => setMeal(s, day, slot, v))} />
       ))}
@@ -295,7 +304,7 @@ function Reflection({ day }: { day: DayKey }) {
   const [custom, setCustom] = useState('');
   const [customT, setCustomT] = useState('');
   return (
-    <Card id={`reflect-${day}`} title="Gratitude, win and tomorrow">
+    <Card id={`reflect-${day}`} title="Gratitude, win and tomorrow" fold>
       <Choices legend="Word for today" options={WORD_CHOICES} chosen={page.word ? [page.word] : []} max={1} onPick={(v) => update((s) => setWord(s, day, v))} />
       <Choices legend="Today I am grateful for (up to three)" options={[...new Set([...GRATITUDE_CHOICES, ...page.gratitude])]} chosen={page.gratitude} max={3} onPick={(v) => update((s) => toggleGratitude(s, day, v))} />
       <form className="row form-row" onSubmit={(e) => { e.preventDefault(); if (custom.trim()) { update((s) => toggleGratitude(s, day, custom)); setCustom(''); } }}>

@@ -67,7 +67,7 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
     : tab === 'academy' ? 'HER Academy'
     : TABS.find((t) => t.id === tab)!.label;
   return (
-    <div className={state.settings.handwritingFont ? 'shell hwf' : 'shell'}>
+    <div className={`${state.settings.handwritingFont ? 'shell hwf' : 'shell'}${tab === 'day' ? ' calm' : ''}`}>
       <a className="skip" href="#main">Skip to content</a>
       {import.meta.env.VITE_PUBLIC_TEST === '1' && (
         <p className="public-banner" role="note">Public test build. Use sample data only. Do not enter real information.</p>

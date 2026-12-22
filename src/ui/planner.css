@@ -205,3 +205,88 @@ h1, h2, h3, .pill, .navlabel { font-family: var(--font-display); }
 .fb.wrong { border-style: dashed; }
 .result-row { margin: 0 0 .5rem; }
 @media (min-width: 46rem) { .academypage .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ===== Calm Day page (Design D): white page, hairline rules, one gold line, side tabs. Only on the Day screen. ===== */
+.shell.calm .top { background: transparent; border-radius: 0; margin: 0; padding: 1rem 0 .6rem; border-bottom: 1px solid var(--ink); }
+.shell.calm .top::before { display: none; }
+.shell.calm .top::after { content: ""; position: absolute; left: 0; bottom: -2px; width: 4rem; height: 3px; background: var(--accent-text); }
+.shell.calm .top h1 { font-weight: 300; font-size: clamp(1.8rem, 5vw, 2.8rem); letter-spacing: -.01em; }
+.shell.calm .top .eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .75rem; }
+.shell.calm .top .blurb { display: none; }
+.shell.calm .daypage { padding-top: 1rem; }
+.shell.calm .daypage > .script { margin: 0 0 .75rem; color: var(--ink); font-weight: 500; }
+.shell.calm .card { background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; padding: .8rem 1rem; }
+.shell.calm .card:nth-child(n) { --label-bg: transparent; --label-fg: var(--muted); }
+.shell.calm .card-head h2, .shell.calm .fold summary h2 { background: transparent; color: var(--muted); border: 0; padding: 0; border-radius: 0; font-size: .75rem; letter-spacing: .16em; font-weight: 600; }
+.shell.calm .daypage .card:has(> .card-head) { box-shadow: none; }
+.shell.calm .pill { background: transparent; border: 1px solid var(--line); font-weight: 600; font-size: .8rem; }
+.shell.calm .seg { background: var(--surface); border: 1px solid var(--line); }
+.shell.calm .seg.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+/* Top three across the page */
+.shell.calm [data-card^="top3-"] { background: transparent; border: 0; padding: 0; }
+.shell.calm [data-card^="top3-"] .lines-list { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); counter-reset: n; }
+.shell.calm [data-card^="top3-"] .line-row { border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .7rem; align-items: center; background: var(--surface); min-height: 4rem; }
+.shell.calm [data-card^="top3-"] .line-row:first-child { background: var(--tint-a); border-color: transparent; }
+.shell.calm [data-card^="top3-"] .num { font-weight: 300; font-size: 1.6rem; }
+.shell.calm [data-card^="top3-"] .btn.small { margin-left: auto; }
+/* Schedule and checklist side by side */
+.day-two { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; margin: var(--gap) 0; }
+@media (min-width: 46rem) { .day-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.day-two > .card, .day-two > .col { min-width: 0; }
+.shell.calm .day-two > .card { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+.shell.calm .col > .card:first-child { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+/* Expandable sections */
+.fold { padding: 0 !important; }
+.fold details { }
+.fold summary { list-style: none; cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: "+"; font-size: 1.3rem; color: var(--muted); }
+.fold details[open] summary::after { content: "\2013"; }
+.fold summary h2 { margin: 0; }
+.fold summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: .5rem; }
+.fold-body { padding: 0 1rem 1rem; display: grid; gap: .75rem; }
+/* Side tabs: white with a hairline, the open one is tinted with a gold edge */
+.shell.calm .navbtn, .shell.calm .navbtn.tone-1, .shell.calm .navbtn.tone-2, .shell.calm .navbtn.tone-3 { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.shell.calm .navbtn[aria-current="page"] { background: var(--tint-a); border-color: var(--accent-text); color: var(--ink); }
+.shell.calm .tabs { background: var(--surface); }
+@media (min-width: 46rem) { .shell.calm .tabs { background: transparent; } .shell.calm .navbtn { border-right: 0; } }
+.shell.calm .lined, .shell.calm .note-wrap { border-radius: 0; }
+/* Calm controls: hairline outlines instead of heavy ones */
+.shell.calm .btn, .shell.calm .choice, .shell.calm .seg2, .shell.calm .adder, .shell.calm .answer { border-width: 1px; border-color: var(--border); }
+.shell.calm .btn { background: var(--surface); }
+.shell.calm .btn.small { min-height: 2.75rem; padding-inline: .6rem; font-weight: 500; color: var(--muted); }
+.shell.calm [data-card^="top3-"] .line-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; }
+.shell.calm [data-card^="top3-"] .line-row .btn.small { grid-column: 1 / -1; justify-self: end; min-height: 2.75rem; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; padding: 0 .2rem; }
+.shell.calm [data-card^="top3-"] .line-row.blank { display: flex; }
+.shell.calm .tick-dot { border-width: 1.5px; }
+.shell.calm .choice.on { border-color: var(--primary); }
+.shell.calm .note-wrap { border: 1px solid var(--line); }
+.shell.calm .top-text { flex-basis: 20rem; }
+.shell.calm .btn.icon, .shell.calm .field input[type="text"], .shell.calm .field input[type="date"], .shell.calm .field input[type="number"], .shell.calm .field select, .shell.calm select { border-width: 1px; border-color: var(--border); }
+.shell.calm .btn.icon { background: var(--surface); }
+
+/* ===== Calm tidy pass: less chrome on the Day page ===== */
+.linkish { min-width: 2.75rem; }
+.card-actions { display: inline-flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.shell.calm .card-head .linkish { font-weight: 500; font-size: .85rem; color: var(--muted); }
+.shell.calm .top .script { display: none; }
+.shell.calm .top .modes { flex: 0 1 auto; flex-wrap: wrap; }
+.shell.calm .top .seg { flex: 0 1 auto; padding-inline: .9rem; font-weight: 500; font-size: .9rem; }
+.shell.calm .top > .modes { flex: 1 1 100%; }
+.shell.calm .datenav .pill { display: none; }
+.shell.calm .datenav input[type="date"] { width: 11rem; }
+.shell.calm .progress-row { display: none; }
+.shell.calm .hint { margin: 0; }
+/* Tap the hour label to add; no boxed plus on every row */
+.hour-btn { background: none; border: 0; padding: .7rem 0 0; text-align: left; cursor: pointer; color: var(--ink); font-weight: 700; font-size: .85rem; min-height: 2.75rem; }
+.hour-btn[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
+.hour-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: .3rem; }
+.shell.calm .hour-label { font-weight: 600; color: var(--muted); }
+/* One Add button for routines, quick add and typing */
+.addmenu { margin-top: .4rem; }
+.addmenu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 99rem; font-weight: 600; background: var(--surface); }
+.addmenu summary::-webkit-details-marker { display: none; }
+.addmenu summary::before { content: "+"; margin-right: .4rem; font-size: 1.1rem; }
+.addmenu[open] summary::before { content: "\2013"; }
+.addmenu summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.addmenu-body { display: grid; gap: .75rem; margin-top: .6rem; }

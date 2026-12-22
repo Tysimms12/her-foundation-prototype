@@ -1,5 +1,6 @@
 import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/quicksand/latin-300.css';
 import '@fontsource/quicksand/latin-600.css';
 import '@fontsource/quicksand/latin-700.css';
 import '@fontsource/caveat/latin-600.css';
