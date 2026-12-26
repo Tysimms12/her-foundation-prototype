@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useStore } from './store';
+import { Butterfly } from './Butterfly';
 import { eraseStrokes, inkFits, makeStrokes, replaceInk } from '../domain/ink';
 import { setPageNote } from '../domain/planner';
 import type { InkColor, Stroke } from '../domain/types';
@@ -397,6 +398,7 @@ export function NoteSurface({
           data-testid={`ink-${inkKey}`}
           aria-hidden="true"
         />
+        {state.settings.decorations === 'butterflies' && <Butterfly className="bf-corner" size={64} rotate={-18} />}
       </div>
       {mode === 'write' && <p className="hint">Writing mode: the page does not scroll under your stylus. Tap Done writing to scroll or type.</p>}
     </div>

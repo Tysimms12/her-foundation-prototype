@@ -121,6 +121,18 @@ describe('day page: household, finances and unfinished tasks', () => {
   });
 });
 
+describe('butterfly decorations', () => {
+  it('show by default, are hidden from assistive tech, and can be turned off in More', async () => {
+    const user = userEvent.setup();
+    const { container } = await boot();
+    expect(container.querySelectorAll('svg.butterfly').length).toBeGreaterThan(0);
+    for (const b of container.querySelectorAll('svg.butterfly')) expect(b.getAttribute('aria-hidden')).toBe('true');
+    await goto(user, 'More');
+    await user.click(screen.getByRole('radio', { name: 'None' }));
+    expect(container.querySelectorAll('svg.butterfly').length).toBe(0);
+  });
+});
+
 describe('journal', () => {
   it('saves a typed entry with a prompt, and deleting needs a second tap', async () => {
     const user = userEvent.setup();

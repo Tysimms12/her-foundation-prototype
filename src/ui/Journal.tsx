@@ -57,18 +57,23 @@ export function Journal({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => v
         <div className="col">
           {items.map((it, idx) => (
             <Card key={it.id} id={`entry-${it.id}`} title={`${formatDayLabel(day, { month: 'short', day: 'numeric' })} · entry ${idx + 1}`}>
-              <Choices
-                legend="Guided prompt (optional)"
-                options={JOURNAL_PROMPTS.map((p) => p.text)}
-                chosen={promptText(it.promptId) ? [promptText(it.promptId)!] : []}
-                max={1}
-                onPick={(text) => {
-                  const id = JOURNAL_PROMPTS.find((p) => p.text === text)!.id;
-                  const next = it.promptId === id ? null : id;
-                  if (state.journal.some((j) => j.id === it.id)) update((s) => saveJournalEntry(s, { id: it.id, day, promptId: next, text: s.journal.find((j) => j.id === it.id)!.text }, Date.now()));
-                  else setDraftPrompt(next);
-                }}
-              />
+              <details className="addmenu">
+                <summary>{promptText(it.promptId) ? 'Change prompt' : 'Guided prompt (optional)'}</summary>
+                <div className="addmenu-body">
+                  <Choices
+                    legend="Guided prompt (optional)"
+                    options={JOURNAL_PROMPTS.map((p) => p.text)}
+                    chosen={promptText(it.promptId) ? [promptText(it.promptId)!] : []}
+                    max={1}
+                    onPick={(text) => {
+                      const id = JOURNAL_PROMPTS.find((p) => p.text === text)!.id;
+                      const next = it.promptId === id ? null : id;
+                      if (state.journal.some((j) => j.id === it.id)) update((s) => saveJournalEntry(s, { id: it.id, day, promptId: next, text: s.journal.find((j) => j.id === it.id)!.text }, Date.now()));
+                      else setDraftPrompt(next);
+                    }}
+                  />
+                </div>
+              </details>
               {promptText(it.promptId) && <p className="prompt">{promptText(it.promptId)}</p>}
               <NoteSurface
                 inkKey={`j:${it.id}`}

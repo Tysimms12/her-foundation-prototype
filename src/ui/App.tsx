@@ -11,6 +11,7 @@ import { DayPage } from './Day';
 import { Journal } from './Journal';
 import { Academy } from './Academy';
 import { Icon } from './trackers';
+import { Butterfly } from './Butterfly';
 import { PANEL_PLANS } from '../domain/modes';
 import { setMode } from '../domain/settings';
 import { modeOn } from '../domain/state';
@@ -67,12 +68,13 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
     : tab === 'academy' ? 'HER Academy'
     : TABS.find((t) => t.id === tab)!.label;
   return (
-    <div className={`${state.settings.handwritingFont ? 'shell hwf' : 'shell'}${tab === 'day' ? ' calm' : ''}`}>
+    <div className={`${state.settings.handwritingFont ? 'shell hwf' : 'shell'}${['day', 'week', 'month', 'journal'].includes(tab) ? ' calm' : ''}`}>
       <a className="skip" href="#main">Skip to content</a>
       {import.meta.env.VITE_PUBLIC_TEST === '1' && (
         <p className="public-banner" role="note">Public test build. Use sample data only. Do not enter real information.</p>
       )}
       <header className="top">
+        {state.settings.decorations === 'butterflies' && <Butterfly className="bf-head" size={70} rotate={14} swoosh />}
         <div className="top-text">
           <p className="eyebrow">Project HER · sample data, not real</p>
           <h1>{title}</h1>

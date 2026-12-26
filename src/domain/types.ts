@@ -23,6 +23,14 @@ export const APPEARANCES: Appearance[] = ['white', 'dark', 'device'];
 export interface CustomColors {
   accent?: string;
   background?: string;
+  /** Text, navigation and main-button color. Replaces the palette's Primary. */
+  primary?: string;
+  /** Borders and outlines. Replaces the palette's Secondary. */
+  secondary?: string;
+  /** Page header and soft tints. Replaces the palette's Supporting. */
+  supporting?: string;
+  /** Soft fill for highlighted rows and butterfly wings. Replaces the accent-based tint when text reads on it. */
+  tint?: string;
 }
 
 export const DAY_SECTIONS = [
@@ -35,6 +43,9 @@ export const DAY_SECTIONS = [
   { id: 'reflect', label: 'Gratitude, win and tomorrow' },
 ] as const;
 export type DaySectionId = (typeof DAY_SECTIONS)[number]['id'];
+
+export const DECORATIONS = ['butterflies', 'none'] as const;
+export type Decorations = (typeof DECORATIONS)[number];
 
 export interface Settings {
   timeZone: string;
@@ -52,6 +63,8 @@ export interface Settings {
   /** 0 = Sunday, 1 = Monday. Which day a planner week starts on. */
   weekStartsOn: 0 | 1;
   appearance: Appearance;
+  /** Optional decorative details. Butterflies are drawn in the palette's gold; none turns every decoration off. */
+  decorations: Decorations;
   /** Show typed planner text in the handwriting-style font. Off uses the plain font. */
   handwritingFont: boolean;
   /** Minutes after local midnight when the person wakes and goes to bed. Bed at or before wake means the next morning. Sets the Day page schedule window. */

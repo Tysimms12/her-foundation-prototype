@@ -2,7 +2,7 @@ import { audit } from './state';
 import { DEFAULT_PALETTE } from './palettes';
 import { validateCustom } from './theme';
 import type { DayKey } from './time';
-import { DAY_SECTIONS, type Appearance, type AppState, type CustomColors, type DaySectionId, type Mode, type PaletteId } from './types';
+import { DAY_SECTIONS, type Appearance, type AppState, type Decorations, type CustomColors, type DaySectionId, type Mode, type PaletteId } from './types';
 
 /** Switching mode changes the view and which commitments apply. It never deletes or alters data. */
 export function setMode(state: AppState, mode: Mode, today: DayKey, nowTs: number): AppState {
@@ -72,4 +72,8 @@ export function toggleDaySection(state: AppState, id: DaySectionId): AppState {
   const has = state.settings.daySections.includes(id);
   const daySections = DAY_SECTIONS.map((d) => d.id).filter((x) => (x === id ? !has : state.settings.daySections.includes(x)));
   return { ...state, settings: { ...state.settings, daySections } };
+}
+
+export function setDecorations(state: AppState, value: Decorations): AppState {
+  return value === 'none' || value === 'butterflies' ? { ...state, settings: { ...state.settings, decorations: value } } : state;
 }

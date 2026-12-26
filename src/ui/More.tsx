@@ -2,13 +2,13 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Card } from './bits';
 import { useStore } from './store';
 import { PALETTES, tokensOf } from '../domain/palettes';
-import { resetTheme, setAppearance, setCustomColors, setDayBoundary, setFinanceEnabled, setLifePath, setMode, setPalette, setWakeBed, toggleDaySection } from '../domain/settings';
+import { resetTheme, setAppearance, setCustomColors, setDayBoundary, setFinanceEnabled, setDecorations, setLifePath, setMode, setPalette, setWakeBed, toggleDaySection } from '../domain/settings';
 import { contrastRatio, isHex } from '../domain/contrast';
-import { explainAdjustments, resolveTheme, themeChecks, themeToCssVars, validateCustom } from '../domain/theme';
+import { explainAdjustments, MOSS_GOLD, resolveTheme, themeChecks, themeToCssVars, validateCustom } from '../domain/theme';
 import { exportBackup, parseBackup, BACKUP_MAX_BYTES } from '../data/backup';
 import { hhmmToMinutes, minutesToHHMM } from '../domain/time';
 import { modeOn } from '../domain/state';
-import { APPEARANCES, DAY_SECTIONS, MODES, type Appearance } from '../domain/types';
+import { APPEARANCES, DAY_SECTIONS, DECORATIONS, MODES, type Appearance } from '../domain/types';
 import { PANEL_PLANS } from '../domain/modes';
 
 function SyncPanel() {
@@ -150,6 +150,18 @@ export function More() {
           </div>
           <p className="hint">White is the default. Dark keeps your palette colors on cards and buttons. A custom background color below overrides this.</p>
         </fieldset>
+        <fieldset className="scale">
+          <legend>Decorations</legend>
+          <div className="scale-row">
+            {DECORATIONS.map((d) => (
+              <label key={d} className={state.settings.decorations === d ? 'chip on' : 'chip'}>
+                <input type="radio" name="decorations" checked={state.settings.decorations === d} onChange={() => { update((s) => setDecorations(s, d)); announce(d === 'none' ? 'Decorations off' : 'Butterflies on'); }} />
+                <span>{d === 'none' ? 'None' : 'Butterflies'}</span>
+              </label>
+            ))}
+          </div>
+          <p className="hint">Soft gold butterflies in the corners of your pages. They never cover your writing and are hidden from screen readers.</p>
+        </fieldset>
         <details open={!!(accent || bg || state.settings.custom)}>
           <summary>Custom colors (optional)</summary>
           <label className="field"><span>Accent, six-digit hex</span><input type="text" value={accent} placeholder="#B89B5E" onChange={(e) => { setAccent(e.target.value); setCustomError(''); setSuggestion(null); }} autoCapitalize="characters" spellCheck={false} /></label>
@@ -171,8 +183,14 @@ export function More() {
           )}
           {customError && <p role="alert" className="alert">{customError}</p>}
           {suggestion && <button type="button" className="btn" onClick={() => { setAccent(suggestion.accent ?? ''); setSuggestion(null); setCustomError(''); }}>Use {suggestion.accent} instead</button>}
+          <button type="button" className="btn" onClick={() => {
+            update((s, c) => { const r = setCustomColors(s, MOSS_GOLD, c.nowTs); return r.ok ? r.state : s; });
+            setAccent(MOSS_GOLD.accent ?? ''); setBg(MOSS_GOLD.background ?? ''); setCustomError(''); setSuggestion(null);
+            announce('Moss and Gold theme applied');
+          }}>Use Moss &amp; Gold</button>
           <button type="button" className="btn primary" onClick={() => {
-            const custom = { ...(accent ? { accent } : {}), ...(bg ? { background: bg } : {}) };
+            const { accent: _a, background: _b, ...others } = state.settings.custom ?? {};
+            const custom = { ...others, ...(accent ? { accent } : {}), ...(bg ? { background: bg } : {}) };
             const checked = validateCustom(custom);
             if (!checked.ok) { setCustomError(checked.reason); setSuggestion(checked.suggestion ?? null); return; }
             setCustomError('');

@@ -4,7 +4,7 @@ import { addStroke, clearInk, eraseAt, INK_PAGE_MAX_POINTS, simplify, totalPoint
 import { applyPlacement, applyQuiz, courseProgress, gradeQuiz, LESSONS, nextLesson, PLACEMENT, QUIZZES, resetAcademy, scorePlacement, startWithoutPlacement } from '../../src/domain/academy';
 import { deleteJournalEntry, journalByDate, saveJournalEntry, JOURNAL_MAX_CHARS } from '../../src/domain/journal';
 import { normalizeState } from '../../src/domain/state';
-import { setWakeBed, toggleDaySection } from '../../src/domain/settings';
+import { setDecorations, setWakeBed, toggleDaySection } from '../../src/domain/settings';
 import { exportBackup, parseBackup } from '../../src/data/backup';
 import { seedState } from '../../src/domain/fixtures';
 import type { AppState } from '../../src/domain/types';
@@ -231,5 +231,16 @@ describe('personalized day page settings', () => {
     expect(s.checklist.find((c) => c.id === 'h1')?.area).toBe('household');
     const round = parseBackup(exportBackup(s, Date.parse("2027-01-11T12:00:00Z")));
     expect(round.ok && round.state.checklist.find((c) => c.id === 'h1')?.area).toBe('household');
+  });
+});
+
+describe('decorations setting', () => {
+  it('defaults to butterflies, accepts only known values, and old data gets the default', () => {
+    const s = base();
+    expect(s.settings.decorations).toBe('butterflies');
+    expect(setDecorations(s, 'none').settings.decorations).toBe('none');
+    expect(setDecorations(s, 'glitter' as never)).toBe(s);
+    const loose = { ...s, settings: { ...s.settings, decorations: undefined } } as unknown as AppState;
+    expect(normalizeState(loose).settings.decorations).toBe('butterflies');
   });
 });

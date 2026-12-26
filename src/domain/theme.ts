@@ -39,7 +39,19 @@ export interface Theme {
   warn: string;
   critical: string;
   dark: boolean;
+  /** Full-width soft header fill on calm pages. Only a custom Supporting color switches this on; presets keep the open header. */
+  headerBand: string | null;
 }
+
+/** Ty's personal theme (approved 2026-12-22). Applied through the custom-colors system; the eight presets are untouched. */
+export const MOSS_GOLD: CustomColors = {
+  primary: '#303E29', // deep olive: text, navigation, main buttons
+  secondary: '#52683E', // moss green: borders and outlines
+  accent: '#B89B5E', // antique gold
+  tint: '#EADDC8', // champagne
+  background: '#FFFCF5', // warm ivory
+  supporting: '#BAC4AA', // soft sage
+};
 
 export type CustomResult = { ok: true; custom: CustomColors } | { ok: false; reason: string; suggestion?: CustomColors };
 
@@ -73,18 +85,24 @@ export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null, 
   const palette = getPalette(paletteId);
   const mode: Appearance = appearance === 'device' ? (deviceDark ? 'dark' : 'white') : appearance;
   const baseBg = mode === 'white' ? '#FFFFFF' : mode === 'dark' ? mix(palette.primary, '#000000', 0.55) : palette.canvas;
+  const pick = (v: string | undefined, fallback: string) => (v && isHex(v) ? v.toUpperCase() : fallback);
+  const palPrimary = pick(custom?.primary, palette.primary);
+  const palSecondary = pick(custom?.secondary, palette.secondary);
+  const palSupporting = pick(custom?.supporting, palette.supporting);
   const bg = custom?.background && isHex(custom.background) ? custom.background.toUpperCase() : baseBg;
   // Light text wins over dark text below this luminance (equal contrast with black at about 0.179).
   const dark = luminance(bg) < 0.179;
   // Cards are white on light pages. On a dark custom page they sit slightly off the page color.
   const surface = !dark ? '#FFFFFF' : luminance(bg) < 0.05 ? mix(bg, '#FFFFFF', 0.08) : mix(bg, '#000000', 0.1);
   // Body text is the palette's Primary. It must read on both the page and the cards.
-  const inkCandidate = dark ? '#F5F0E6' : palette.primary;
+  const inkCandidate = dark ? '#F5F0E6' : palPrimary;
   const ink = ensureContrast(ensureContrast(inkCandidate, bg, 7), surface, 7);
   // Secondary text sits on both the page and cards, so it must read on both.
-  const muted = ensureContrast(ensureContrast(mix(ink, surface, 0.3), surface, 4.5), bg, 4.5);
+  const champagne = custom?.tint && isHex(custom.tint) ? custom.tint.toUpperCase() : null;
+  // Secondary text must also read on the champagne tint when one is chosen, so the tint is not thrown away.
+  const muted = ensureContrast(ensureContrast(ensureContrast(mix(ink, surface, 0.3), surface, 4.5), bg, 4.5), champagne ?? surface, 4.5);
   // Navigation and main buttons: Primary with white text. On a dark custom page, a lifted tone of that page.
-  const primary = dark ? mix(bg, '#FFFFFF', 0.18) : palette.primary;
+  const primary = dark ? mix(bg, '#FFFFFF', 0.18) : palPrimary;
   const onPrimary = pickReadable(primary, ['#FFFFFF', bg, '#000000']);
   let navSelected = primary;
   for (const t of [0.22, 0.16, 0.1, 0.05]) {
@@ -97,13 +115,13 @@ export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null, 
   // indicator, a darkened copy that meets the minimum is used instead.
   const accentUi = ensureContrast(accent, surface, 3);
   // Secondary: supporting interface elements (borders, outlines), adjusted to at least 3:1.
-  const secondary = ensureContrast(dark ? mix(ink, surface, 0.45) : palette.secondary, surface, 3);
+  const secondary = ensureContrast(dark ? mix(ink, surface, 0.45) : palSecondary, surface, 3);
   const focus = ensureContrast(dark ? '#FFD166' : primary, surface, 3);
-  const tintSupporting = tintFor(palette.supporting, surface, [ink, muted], 0.34);
-  const tintAccent = tintFor(accent, surface, [ink, muted], 0.4);
+  const tintSupporting = tintFor(palSupporting, surface, [ink, muted], 0.34);
+  const tintAccent = champagne && contrastRatio(ink, champagne) >= 4.5 && contrastRatio(muted, champagne) >= 4.5 ? champagne : tintFor(accent, surface, [ink, muted], 0.4);
   const tintSecondary = tintFor(secondary, surface, [ink, muted], 0.24);
   // The header is the full Supporting color when ink reads on it, otherwise the strongest blend that does.
-  const headerFill = contrastRatio(ink, palette.supporting) >= 4.5 && !dark ? palette.supporting : tintFor(palette.supporting, surface, [ink], 0.7);
+  const headerFill = contrastRatio(ink, palSupporting) >= 4.5 && !dark ? palSupporting : tintFor(palSupporting, surface, [ink], 0.7);
   // Anything read as colored text must work on the deepest card tint, which is darker than white.
   const deepest = [tintSupporting, tintAccent, tintSecondary].reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
   const accentText = ensureContrast(accent, deepest, 4.5);
@@ -129,12 +147,13 @@ export function resolveTheme(paletteId: PaletteId, custom: CustomColors | null, 
     headerFill,
     labelSecondary,
     onLabelSecondary,
-    supporting: palette.supporting,
+    supporting: palSupporting,
     focus,
     good: ensureContrast('#1B6B3A', deepest, 4.5),
     warn: ensureContrast('#8A5A00', deepest, 4.5),
     critical: ensureContrast('#A4161A', deepest, 4.5),
     dark,
+    headerBand: custom?.supporting && isHex(custom.supporting) && !dark ? headerFill : null,
   };
 }
 
@@ -187,6 +206,13 @@ export function themeToCssVars(theme: Theme): Record<string, string> {
     '--tint-a': theme.tintAccent,
     '--tint-s': theme.tintSecondary,
     '--header-fill': theme.headerFill,
+    '--calm-header': theme.headerBand ?? 'transparent',
+    '--calm-header-px': theme.headerBand ? '1rem' : '0px',
+    '--calm-header-r': theme.headerBand ? '0 0 1.4rem 1.4rem' : '0',
+    '--bf-line': theme.accentText,
+    '--bf-edge': theme.accent,
+    '--bf-wing': theme.tintAccent,
+    '--bf-body': theme.ink,
     '--label-s': theme.labelSecondary,
     '--on-label-s': theme.onLabelSecondary,
     '--focus': theme.focus,
@@ -204,7 +230,7 @@ export function explainAdjustments(paletteId: PaletteId, custom: CustomColors | 
   const t = resolveTheme(paletteId, custom);
   const out: string[] = [];
   if (custom.background && t.dark) out.push('Dark background: text, cards and navigation colors were rebuilt for dark mode so everything stays readable.');
-  else if (custom.background && t.ink !== palette.primary) out.push(`Text color changed to ${t.ink} so it reads on your background (${contrastRatio(t.ink, t.bg).toFixed(1)}:1).`);
+  else if (custom.background && t.ink !== (custom.primary ?? palette.primary).toUpperCase()) out.push(`Text color changed to ${t.ink} so it reads on your background (${contrastRatio(t.ink, t.bg).toFixed(1)}:1).`);
   if (custom.accent && t.accentText !== t.accent) out.push(`${t.accent} is too light to read as text (${contrastRatio(t.accent, t.surface).toFixed(1)}:1 on cards). Text uses ${t.accentText} (${contrastRatio(t.accentText, t.surface).toFixed(1)}:1). Your accent stays as a decorative highlight.`);
   return out;
 }

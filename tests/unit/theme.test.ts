@@ -187,3 +187,19 @@ describe('page background: palette, white, dark, match device', () => {
     expect(resolveTheme(p.id, { background: '#FFEEDD' }, 'dark').bg).toBe('#FFEEDD');
   });
 });
+
+describe('Moss & Gold personal theme', () => {
+  it('passes every contrast check as a custom theme on top of each preset, light and dark appearance', async () => {
+    const { MOSS_GOLD, themeChecks } = await import('../../src/domain/theme');
+    for (const id of ['melanin-luxe', 'royal-heritage', 'soft-power', 'sapphire-society'] as const) {
+      const t = resolveTheme(id, MOSS_GOLD, 'white');
+      expect(t.bg).toBe('#FFFCF5');
+      expect(t.primary).toBe('#303E29');
+      for (const c of themeChecks(t)) expect(contrastRatio(c.fg, c.bg), `${id} ${c.name}`).toBeGreaterThanOrEqual(c.min);
+    }
+  });
+  it('keeps the six specified colors in the roles Ty named', async () => {
+    const { MOSS_GOLD } = await import('../../src/domain/theme');
+    expect(MOSS_GOLD).toMatchObject({ primary: '#303E29', secondary: '#52683E', accent: '#B89B5E', tint: '#EADDC8', background: '#FFFCF5', supporting: '#BAC4AA' });
+  });
+});

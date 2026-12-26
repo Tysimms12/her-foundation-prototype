@@ -207,7 +207,7 @@ h1, h2, h3, .pill, .navlabel { font-family: var(--font-display); }
 @media (min-width: 46rem) { .academypage .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ===== Calm Day page (Design D): white page, hairline rules, one gold line, side tabs. Only on the Day screen. ===== */
-.shell.calm .top { background: transparent; border-radius: 0; margin: 0; padding: 1rem 0 .6rem; border-bottom: 1px solid var(--ink); }
+.shell.calm .top { background: var(--calm-header, transparent); border-radius: var(--calm-header-r, 0); margin: 0 0 0 calc(-1 * var(--calm-header-px, 0px)); padding: 1rem var(--calm-header-px, 0px) .6rem; border-bottom: 1px solid var(--ink); }
 .shell.calm .top::before { display: none; }
 .shell.calm .top::after { content: ""; position: absolute; left: 0; bottom: -2px; width: 4rem; height: 3px; background: var(--accent-text); }
 .shell.calm .top h1 { font-weight: 300; font-size: clamp(1.8rem, 5vw, 2.8rem); letter-spacing: -.01em; }
@@ -226,7 +226,7 @@ h1, h2, h3, .pill, .navlabel { font-family: var(--font-display); }
 .shell.calm [data-card^="top3-"] { background: transparent; border: 0; padding: 0; }
 .shell.calm [data-card^="top3-"] .lines-list { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); counter-reset: n; }
 .shell.calm [data-card^="top3-"] .line-row { border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .7rem; align-items: center; background: var(--surface); min-height: 4rem; }
-.shell.calm [data-card^="top3-"] .line-row:first-child { background: var(--tint-a); border-color: transparent; }
+.shell.calm [data-card^="top3-"] .line-row:first-child { background: var(--tint-a); border-color: var(--accent); }
 .shell.calm [data-card^="top3-"] .num { font-weight: 300; font-size: 1.6rem; }
 .shell.calm [data-card^="top3-"] .btn.small { margin-left: auto; }
 /* Schedule and checklist side by side */
@@ -297,3 +297,51 @@ h1, h2, h3, .pill, .navlabel { font-family: var(--font-display); }
 .fold-body .facts { display: grid; gap: .3rem; margin: 0; }
 .fold-body .facts div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); min-height: 2.2rem; align-items: center; }
 .fold-body .facts dt, .fold-body .facts dd { margin: 0; }
+
+/* ===== Calm look on Week, Month and Journal ===== */
+.shell.calm .habit-grid th[scope="row"] { width: auto; min-width: 6.5rem; padding-right: .5rem; }
+.shell.calm .habit-grid { min-width: 24rem; }
+/* Week: each day is a ruled row, not a box */
+.shell.calm .weekpage [data-card^="wk-"], .shell.calm .weekpage [data-card="week-focus"] { border: 0; border-top: 1px solid var(--ink); border-radius: 0; padding-inline: 0; background: transparent; }
+.shell.calm .weekpage [data-card^="wk-"] .card-head .btn.small { border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; color: var(--muted); min-height: 2.75rem; }
+.shell.calm .weekpage [data-card^="wk-"] .empty { margin: 0; color: var(--muted); }
+/* Month: open hairline grid */
+.shell.calm [data-card="month-grid"] { border: 0; padding: 0; background: transparent; }
+.shell.calm [data-card="month-grid"] .card-head h2 { font-size: .9rem; }
+.shell.calm .cal { border-collapse: collapse; }
+.shell.calm .cal th { border-bottom: 1px solid var(--ink); font-weight: 600; color: var(--muted); letter-spacing: .12em; }
+.shell.calm .cal td { border: 1px solid var(--line); vertical-align: top; }
+.shell.calm .cal td button { min-height: 5.2rem; justify-items: start; padding: .4rem .5rem; }
+.shell.calm .cal .dnum { font-weight: 400; justify-self: start; }
+.shell.calm .cal td.today .dnum { font-weight: 600; }
+.shell.calm .legend { color: var(--muted); }
+/* Journal: quiet month tabs and day strip */
+.shell.calm .mtab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none !important; color: var(--muted); font-weight: 500; }
+.shell.calm .mtab.on { color: var(--ink); border-bottom-color: var(--accent-text); font-weight: 700; }
+.shell.calm .dstrip { border: 1px solid var(--border); border-radius: 50%; background: none; font-weight: 500; min-width: 2.75rem; padding: .2rem; }
+.shell.calm .dstrip.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.shell.calm .dstrip.today { border-style: solid; border-width: 2px; }
+.shell.calm .journalpage > .hint { margin: .4rem 0; }
+.week-bottom { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 46rem) { .week-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.shell.calm .weekpage .addmenu summary { border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: 3px; color: var(--muted); font-weight: 500; }
+.shell.calm .habit-grid { min-width: 0; }
+@media (max-width: 46rem) { .shell.calm .cal td button { padding: .25rem .1rem; justify-items: center; min-height: 3.4rem; } .shell.calm .cal .dnum { justify-self: center; } }
+@media (max-width: 46rem) { .shell.calm .cal th { letter-spacing: 0; padding-inline: 0; } }
+@media (max-width: 46rem) { .shell.calm .cal { border-collapse: separate; border-spacing: 0; } .shell.calm .cal td { border-width: 1px 0 0 0; } .shell.calm .cal td button { padding-inline: 0; } }
+@media (max-width: 46rem) { .shell.calm .cal .dnum { font-size: min(1rem, 20px); min-width: 0; } }
+/* Habit tracker: names stay whole words; the table scrolls sideways before it breaks them */
+.shell.calm .habit-grid { table-layout: auto; min-width: 25rem; }
+.shell.calm .habit-grid th[scope="row"] { min-width: 7.5rem; width: 7.5rem; overflow-wrap: normal; word-break: normal; hyphens: none; white-space: normal; }
+.shell.calm .habit-grid th[scope="col"], .shell.calm .habit-grid td { width: 2.9rem; }
+.shell.calm .week-bottom { grid-template-columns: minmax(0, 1fr); }
+.phone-only { display: none; }
+@media (max-width: 46rem) { .phone-only { display: block; } }
+
+/* ===== Butterflies (optional decoration; More > Decorations) ===== */
+.butterfly { display: block; pointer-events: none; }
+.top .bf-head { position: absolute; right: 1.5rem; top: 3.4rem; opacity: .95; z-index: 0; }
+.note-wrap .bf-corner { position: absolute; right: .7rem; bottom: .5rem; opacity: .55; pointer-events: none; }
+.note-wrap.writing .bf-corner { opacity: .35; }
+@media (max-width: 46rem) { .top .bf-head { display: none; } .note-wrap .bf-corner { width: 3rem; height: auto; } }
+@media print { .butterfly { display: none; } }
