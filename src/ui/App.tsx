@@ -12,6 +12,7 @@ import { Journal } from './Journal';
 import { Academy } from './Academy';
 import { Icon } from './trackers';
 import { Butterfly } from './Butterfly';
+import { Flourish, SheetFrame } from './Luxe';
 import { PANEL_PLANS } from '../domain/modes';
 import { setMode } from '../domain/settings';
 import { modeOn } from '../domain/state';
@@ -64,11 +65,17 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
     : tab === 'month' ? monthLabel(anchor)
     : tab === 'week' ? `Week of ${weekLabel(weekOf(viewDay, state.settings.weekStartsOn))}`
     : tab === 'day' ? formatDayLabel(viewDay)
-    : tab === 'journal' ? 'Journal'
+    : tab === 'journal' ? (state.settings.decorations === 'butterflies' ? 'Private Sanctuary' : 'Journal')
     : tab === 'academy' ? 'HER Academy'
     : TABS.find((t) => t.id === tab)!.label;
+  const calm = true;
+  // Soft-luxury details (fine gold border, serif titles, tape labels) go on the calm pages when decorations are on.
+  const luxe = calm && state.settings.decorations === 'butterflies';
+  // The journal is a quiet page: no score chip or mode buttons repeated from the command center (they stay on Home, Day, Week and Month; Care keeps the score chip, every other page is quiet).
+  const quietHeader = luxe && !['today', 'day', 'week', 'month', 'care'].includes(tab);
   return (
-    <div className={`${state.settings.handwritingFont ? 'shell hwf' : 'shell'}${['day', 'week', 'month', 'journal'].includes(tab) ? ' calm' : ''}`}>
+    <div className={`${state.settings.handwritingFont ? 'shell hwf' : 'shell'}${calm ? ' calm' : ''}${luxe ? ' luxe' : ''}`}>
+      {luxe && <SheetFrame />}
       <a className="skip" href="#main">Skip to content</a>
       {import.meta.env.VITE_PUBLIC_TEST === '1' && (
         <p className="public-banner" role="note">Public test build. Use sample data only. Do not enter real information.</p>
@@ -78,11 +85,12 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
         <div className="top-text">
           <p className="eyebrow">Project HER · sample data, not real</p>
           <h1>{title}</h1>
+          {luxe && <Flourish />}
           <p className="script">{SUBTITLE[tab]}</p>
           {tab === 'today' && <p className="sub">Your day started at {Math.floor(state.settings.dayBoundaryMinutes / 60) % 12 || 12}:{String(state.settings.dayBoundaryMinutes % 60).padStart(2, '0')} {state.settings.dayBoundaryMinutes < 720 ? 'AM' : 'PM'}.</p>}
         </div>
-        <ScoreChip />
-        <fieldset className="modes">
+        {!quietHeader && <ScoreChip />}
+        {!quietHeader && <fieldset className="modes">
           <legend className="sr">Mode</legend>
           {MODES.map((m) => (
             <label key={m} className={mode === m ? 'seg on' : 'seg'}>
@@ -90,7 +98,7 @@ export function App({ initialTab = 'today', initialDay }: { initialTab?: Tab; in
               <span>{PANEL_PLANS[m].label}</span>
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
         <p className="blurb">{PANEL_PLANS[mode].blurb}</p>
       </header>
       <main id="main" tabIndex={-1}>

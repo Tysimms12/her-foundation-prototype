@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, Scale, Stepper } from './bits';
+import { Card, EditToggle, Scale, Stepper } from './bits';
 import { useStore } from './store';
 import { agendaFor, PANEL_PLANS } from '../domain/modes';
 import { addToTopThree, completeTask, moveInTopThree, removeFromTopThree, reopenTask, tasksOn, topThreeIsFull, topThreeView } from '../domain/tasks';
@@ -68,8 +68,9 @@ function TopThree() {
   const inList = new Set(state.topThree[today] ?? []);
   const plan = PANEL_PLANS[modeOn(state, today)];
   const candidates = tasksOn(state, today).filter((t) => t.status === 'open' && !inList.has(t.id) && plan.topThreeEligible(t));
+  const [edit, setEdit] = useState(false);
   return (
-    <Card id="top3" title="Top three">
+    <Card id="top3" title="Top three" action={view.length > 0 ? <EditToggle on={edit} set={setEdit} /> : undefined}>
       {view.length === 0 ? <p className="empty">Choose up to three things that matter most today.</p> : (
         <ol className="list numbered">
           {view.map((t, i) => (
@@ -85,9 +86,9 @@ function TopThree() {
                 ) : (
                   <button type="button" className="btn primary" aria-label={`Done: ${t.title}`} onClick={() => { update((s, c) => completeTask(s, t.id, c.today)); announce(`Completed ${t.title}`); }}>Done</button>
                 )}
-                <button type="button" className="btn icon" aria-label={`Move up: ${t.title}`} disabled={i === 0} onClick={() => { update((s, c) => moveInTopThree(s, c.today, t.id, -1)); announce(`${t.title} moved to position ${i}`); }}>↑</button>
-                <button type="button" className="btn icon" aria-label={`Move down: ${t.title}`} disabled={i === view.length - 1} onClick={() => { update((s, c) => moveInTopThree(s, c.today, t.id, 1)); announce(`${t.title} moved to position ${i + 2}`); }}>↓</button>
-                <button type="button" className="btn icon" aria-label={`Remove from top three: ${t.title}`} onClick={() => { update((s, c) => removeFromTopThree(s, c.today, t.id)); announce(`Removed ${t.title} from top three`); }}>×</button>
+                {edit && <button type="button" className="btn icon" aria-label={`Move up: ${t.title}`} disabled={i === 0} onClick={() => { update((s, c) => moveInTopThree(s, c.today, t.id, -1)); announce(`${t.title} moved to position ${i}`); }}>↑</button>}
+                {edit && <button type="button" className="btn icon" aria-label={`Move down: ${t.title}`} disabled={i === view.length - 1} onClick={() => { update((s, c) => moveInTopThree(s, c.today, t.id, 1)); announce(`${t.title} moved to position ${i + 2}`); }}>↓</button>}
+                {edit && <button type="button" className="btn icon" aria-label={`Remove from top three: ${t.title}`} onClick={() => { update((s, c) => removeFromTopThree(s, c.today, t.id)); announce(`Removed ${t.title} from top three`); }}>×</button>}
               </span>
             </li>
           ))}

@@ -52,3 +52,8 @@ export function Scale({ legend, name, value, onChange, low, high }: { legend: st
     </fieldset>
   );
 }
+
+/** Small "Edit / Done" switch: Remove buttons and length pickers show only while editing, so the page stays calm. */
+export function EditToggle({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+  return <button type="button" className="linkish" aria-pressed={on} onClick={() => set(!on)}>{on ? 'Done editing' : 'Edit'}</button>;
+}

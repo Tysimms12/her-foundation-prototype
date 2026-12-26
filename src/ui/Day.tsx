@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Card } from './bits';
+import { Card, EditToggle } from './bits';
 import { useStore } from './store';
 import { NotePage } from './NotePage';
 import { Battery, Choices, Glasses, MoodFaces, TickRow } from './trackers';
@@ -59,11 +59,6 @@ export function DayPage({ day, setDay, openDay, go }: { day: DayKey; setDay: (d:
       </Card>
     </div>
   );
-}
-
-/** Small "Edit / Done" switch: Remove buttons and length pickers show only while editing, so the page stays calm. */
-function EditToggle({ on, set }: { on: boolean; set: (v: boolean) => void }) {
-  return <button type="button" className="linkish" aria-pressed={on} onClick={() => set(!on)}>{on ? 'Done editing' : 'Edit'}</button>;
 }
 
 function Priorities({ day }: { day: DayKey }) {

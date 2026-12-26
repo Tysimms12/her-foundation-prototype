@@ -21,8 +21,8 @@ export interface Lesson {
   cards: { heading: string; body: string }[];
 }
 
-export const MASTERY_PERCENT = 75;
-export const SKIP_PERCENT = 80;
+export const MASTERY_PERCENT = 90;
+export const SKIP_PERCENT = 90;
 
 export const LESSONS: Lesson[] = [
   {

@@ -164,6 +164,7 @@ try {
     await page.getByRole('main').waitFor();
     const controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
     record('service worker controls the page after first load', controlled);
+    await page.getByRole('region', { name: 'Top three' }).getByRole('button', { name: 'Edit' }).click();
     await page.getByRole('button', { name: 'Move down: Send the sample timesheet' }).click();
     await page.getByRole('button', { name: 'Done: Plan the week of meals' }).click();
     await page.waitForTimeout(400);
@@ -234,12 +235,33 @@ try {
     await ctx.close();
   }
 
+  // 4c. Moss & Gold (Ty's personal custom theme) and the soft-luxury details, rendered: layout, touch targets, axe color contrast.
+  for (const device of ['ipad-portrait', 'iphone-portrait']) {
+    const { ctx, page } = await openPage(browser, device);
+    await goTab(page, 'More');
+    await page.getByText('Custom colors (optional)').click();
+    await page.getByRole('button', { name: 'Use Moss & Gold' }).click();
+    for (const tab of ['Home', 'Day', 'Week', 'Month', 'Journal', 'Academy', 'More']) {
+      await goTab(page, tab);
+      const label = `Moss & Gold ${device} / ${tab}`;
+      const lp = await layoutProblems(page);
+      record(`layout fits screen: ${label}`, lp.length === 0, lp.join('; '));
+      const tp = await touchProblems(page);
+      record(`touch targets >= 44px: ${label}`, tp.length === 0, tp.slice(0, 4).join('; '));
+      const ax = await axeRun(page);
+      const serious = ax.violations.filter((v) => ['serious', 'critical'].includes(v.impact));
+      record(`axe no serious/critical: ${label}`, serious.length === 0, serious.map((v) => `${v.id}(${v.count}) ${v.sample}`).join(' | '));
+    }
+    await ctx.close();
+  }
+
   // 5. Keyboard: tab order reaches the nav, and a key press operates a control.
   {
     const { ctx, page } = await openPage(browser, 'ipad-landscape');
     await page.keyboard.press('Tab');
     const skipFocused = await page.evaluate(() => document.activeElement?.textContent === 'Skip to content');
     record('keyboard: first Tab stop is the skip link', skipFocused);
+    await page.getByRole('region', { name: 'Top three' }).getByRole('button', { name: 'Edit' }).click();
     await page.getByRole('button', { name: 'Move down: Send the sample timesheet' }).focus();
     await page.keyboard.press('Enter');
     const order = await page.locator('[data-card=top3] ol li .grow').allInnerTexts();

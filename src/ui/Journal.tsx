@@ -53,6 +53,8 @@ export function Journal({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => v
         <span className="pill">{formatDayLabel(day)}</span>
       </nav>
 
+      <p className="datefield"><span className="datelabel">Date:</span><span className="datefill">{formatDayLabel(day)}</span></p>
+
       <div className="journal-cols">
         <div className="col">
           {items.map((it, idx) => (

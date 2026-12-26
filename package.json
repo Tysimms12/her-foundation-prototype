@@ -16,6 +16,8 @@
     "contrast-report": "WRITE_CONTRAST_REPORT=1 vitest run tests/unit/contrast-report.test.ts"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^6.0.0",
+    "@fontsource/pinyon-script": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

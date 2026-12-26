@@ -42,6 +42,7 @@ describe('top three', () => {
     const user = userEvent.setup();
     const { adapter, unmount } = await boot();
     expect(topThreeTitles()).toEqual(['Send the sample timesheet', 'Call the sample clinic to move an appointment', 'Plan the week of meals']);
+    await user.click(within(screen.getByRole('region', { name: 'Top three' })).getByRole('button', { name: 'Edit' }));
     await user.click(screen.getByRole('button', { name: 'Move down: Send the sample timesheet' }));
     expect(topThreeTitles()[1]).toBe('Send the sample timesheet');
     await waitFor(async () => expect((await adapter.load())!.topThree[DAY]).toEqual(['t2', 't1', 't3']));
@@ -53,6 +54,7 @@ describe('top three', () => {
   it('disables moves at the ends and announces changes', async () => {
     const user = userEvent.setup();
     await boot();
+    await user.click(within(screen.getByRole('region', { name: 'Top three' })).getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('button', { name: 'Move up: Send the sample timesheet' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move down: Plan the week of meals' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Move up: Plan the week of meals' }));
@@ -63,6 +65,7 @@ describe('top three', () => {
     const user = userEvent.setup();
     await boot();
     expect(screen.getByText(/top three is full/i)).toBeInTheDocument();
+    await user.click(within(screen.getByRole('region', { name: 'Top three' })).getByRole('button', { name: 'Edit' }));
     await user.click(screen.getByRole('button', { name: 'Remove from top three: Plan the week of meals' }));
     expect(topThreeTitles()).toHaveLength(2);
     const picker = screen.getByLabelText('Add from today’s tasks');

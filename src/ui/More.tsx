@@ -160,7 +160,7 @@ export function More() {
               </label>
             ))}
           </div>
-          <p className="hint">Soft gold butterflies in the corners of your pages. They never cover your writing and are hidden from screen readers.</p>
+          <p className="hint">Soft-luxury details on Day, Week, Month and Journal: gold butterflies, a fine gold page border, serif titles and tape labels. They never cover your writing and are hidden from screen readers. None keeps the plain calm pages.</p>
         </fieldset>
         <details open={!!(accent || bg || state.settings.custom)}>
           <summary>Custom colors (optional)</summary>
